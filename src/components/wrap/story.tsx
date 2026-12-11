@@ -267,6 +267,12 @@ function Cover({ wrap, trackTitle, onStart }: { wrap: Wrap; trackTitle: string; 
         <p className="text-center text-[3.4cqw] opacity-70">
           Soundtrack: “{trackTitle}”, composed live in your browser. Tap the sides or use the arrow keys.
         </p>
+        {wrap.restricted > 0 && (
+          <p role="note" className="rounded-[3cqw] bg-sun/15 px-[4cqw] py-[3cqw] text-center text-[3.4cqw] leading-snug text-sun">
+            {wrap.restricted.toLocaleString("en-US")} contributions are in private repositories this sign-in can&apos;t see, so they are
+            left out.
+          </p>
+        )}
       </div>
     </div>
   );

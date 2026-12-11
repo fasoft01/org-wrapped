@@ -1,4 +1,5 @@
 import "server-only";
+import { connection } from "next/server";
 
 interface Entry<T> {
   value: Promise<T>;
@@ -16,8 +17,12 @@ const store = new Map<string, Entry<unknown>>();
  * Keys always start with the viewer's login: what a wrap contains depends on
  * which private repositories the viewer can see, so results are never shared
  * between viewers. Nothing is written to disk.
+ *
+ * Results belong to one request's viewer, so this always runs at request time:
+ * `connection()` keeps Next.js from reaching the clock while prerendering.
  */
-export function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+export async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  await connection();
   const now = Date.now();
   const hit = store.get(key) as Entry<T> | undefined;
   if (hit && hit.expires > now) return hit.value;
