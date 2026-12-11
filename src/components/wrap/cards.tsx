@@ -67,6 +67,16 @@ const clock = (h: number) => `${String(h).padStart(2, "0")}:00`;
 const firstName = (w: Wrap) => (w.user.name || w.user.login).split(" ")[0];
 const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
 
+/** One line about when someone does their best work, by peak local hour. */
+export function powerHourVibe(hour: number): string {
+  if (hour < 5) return "Prime time is past midnight. The servers are quiet; you are not.";
+  if (hour < 9) return "Up before the standup.";
+  if (hour < 12) return "Peak focus, mid-morning.";
+  if (hour < 17) return "Afternoon flow state.";
+  if (hour < 21) return "The evening shift is yours.";
+  return "Late-night deploys, by the glow of the terminal.";
+}
+
 export function formatDuration(hours: number): string {
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
   if (hours < 48) return `${Math.round(hours * 10) / 10} h`;
@@ -76,7 +86,7 @@ export function formatDuration(hours: number): string {
 /** Shared card frame: a heading line, then the card's figure, then a footnote. */
 function Frame({ kicker, children, foot }: { kicker: ReactNode; children: ReactNode; foot?: ReactNode }) {
   return (
-    <div className="flex h-full flex-col justify-between gap-[4cqw] p-[7cqw] pt-[16cqw]">
+    <div className="flex h-full flex-col justify-between gap-[4cqw] p-[7cqw] pt-[20cqw]">
       <h2 className="display text-[9.5cqw] leading-[1] font-bold [text-wrap:balance]">{kicker}</h2>
       <div className="flex min-h-0 flex-1 flex-col justify-center">{children}</div>
       {foot && <div className="text-[4.2cqw] leading-snug opacity-85">{foot}</div>}
@@ -105,14 +115,14 @@ export function buildCards(w: Wrap): CardDef[] {
     palette: PALETTES.ink,
     duration: 6500,
     render: (active) => (
-      <div className="flex h-full flex-col justify-between p-[7cqw] pt-[16cqw]">
+      <div className="flex h-full flex-col justify-between p-[7cqw] pt-[20cqw]">
         <TerminalBoot
           active={active}
-          className="rounded-[3cqw] bg-white/[0.06] p-[4cqw] text-[3.5cqw] leading-relaxed ring-1 ring-white/10"
+          className="rounded-[3cqw] bg-white/[0.06] p-[4cqw] text-[3.4cqw] leading-relaxed ring-1 ring-white/10"
           lines={[
-            `git wrap --user ${w.user.login} --year ${w.year}`,
-            `scanning ${w.projects.length} ${w.projects.length === 1 ? "project" : "projects"}…`,
-            `${fmt(w.totals.commits)} commits · ${fmt(w.pullRequests.merged)} merged · ${fmt(w.reviews.given)} reviews`,
+            `git wrap --year ${w.year}`,
+            `reading ${w.projects.length} ${w.projects.length === 1 ? "project" : "projects"} for @${w.user.login}…`,
+            `${fmt(w.totals.commits)} commits · ${fmt(w.pullRequests.merged)} PRs merged`,
             `✓ your year is wrapped`,
           ]}
         />
@@ -159,16 +169,7 @@ export function buildCards(w: Wrap): CardDef[] {
 
   if (t.sampleSize >= 5 && t.peakHour !== null) {
     const peak = t.peakHour;
-    const vibe =
-      peak < 9
-        ? "Up before the standup."
-        : peak < 12
-          ? "Peak focus, mid-morning."
-          : peak < 17
-            ? "Afternoon flow state."
-            : peak < 21
-              ? "The evening shift is yours."
-              : "The deeds never sleep, and neither do you.";
+    const vibe = powerHourVibe(peak);
     add({
       id: "clock",
       label: "Power hour",
@@ -599,7 +600,7 @@ export function buildCards(w: Wrap): CardDef[] {
     palette: nickPalette,
     duration: 8500,
     render: (active) => (
-      <div className="relative flex h-full flex-col justify-between p-[7cqw] pt-[16cqw]">
+      <div className="relative flex h-full flex-col justify-between p-[7cqw] pt-[20cqw]">
         <SquareBurst active={active} delay={650} />
         <p className="display animate-fade text-[9cqw] font-bold">In {w.year}, you were</p>
         <div>

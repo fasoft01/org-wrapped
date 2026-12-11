@@ -301,7 +301,7 @@ function Summary({ w, stats, imageHref }: { w: Wrap; stats: [string, string][]; 
     }
   };
   return (
-    <div className="flex h-full flex-col justify-between gap-[4cqw] p-[7cqw] pt-[17cqw]">
+    <div className="flex h-full flex-col justify-between gap-[4cqw] p-[7cqw] pt-[20cqw]">
       <HoloTilt className="rounded-[5cqw]">
         <div className="holo-face rounded-[5cqw] bg-vermilion p-[6cqw] text-white">
           <div className="flex items-center gap-[3cqw]">

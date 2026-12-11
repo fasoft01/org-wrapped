@@ -27,12 +27,12 @@ export function SquareBurst({ active, delay = 0 }: { active: boolean; delay?: nu
     const unit = rect.width / 100;
     const pieces = Array.from({ length: PIECES }, () => {
       const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9;
-      const speed = (0.9 + Math.random() * 1.4) * unit;
+      const speed = (0.8 + Math.random() * 1.0) * unit;
       return {
         x: rect.width / 2 + (Math.random() - 0.5) * 20 * unit,
         y: rect.height * 0.62,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed * 1.6,
+        vy: Math.sin(angle) * speed * 1.35,
         size: (1.6 + Math.random() * 2.2) * unit,
         rotation: Math.random() * Math.PI,
         spin: (Math.random() - 0.5) * 0.3,

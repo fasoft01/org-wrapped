@@ -118,22 +118,31 @@ export function YearGrid({ days, ink, accent }: { days: CalendarDay[]; ink: stri
     const cells: (CalendarDay | null)[] = [...Array(offset).fill(null), ...days];
     for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
   }
+  // Two half-year rows read better on a portrait card than 53 hairline columns.
+  const half = Math.ceil(weeks.length / 2);
   return (
-    <div className="flex w-full gap-[0.45cqw]" role="img" aria-label="Contributions through the year">
-      {weeks.map((week, w) => (
-        <div key={w} className="flex flex-1 flex-col gap-[0.45cqw]">
-          {Array.from({ length: 7 }, (_, i) => {
-            const day = week[i];
-            const level = day ? day.count / max : 0;
-            return (
-              <div
-                key={i}
-                className="aspect-square w-full rounded-[0.5cqw]"
-                title={day ? `${day.date}: ${day.count}` : undefined}
-                style={{ background: day && day.count > 0 ? accent : ink, opacity: day ? (day.count > 0 ? 0.35 + level * 0.65 : 0.12) : 0 }}
-              />
-            );
-          })}
+    <div className="flex w-full flex-col gap-[3cqw]" role="img" aria-label="Contributions through the year">
+      {[weeks.slice(0, half), weeks.slice(half)].map((rowWeeks, r) => (
+        <div key={r} className="flex w-full gap-[0.7cqw]">
+          {Array.from({ length: half }, (_, w) => rowWeeks[w] ?? []).map((week, w) => (
+            <div key={w} className="flex flex-1 flex-col gap-[0.7cqw]">
+              {Array.from({ length: 7 }, (_, i) => {
+                const day = week[i];
+                const level = day ? day.count / max : 0;
+                return (
+                  <div
+                    key={i}
+                    className="aspect-square w-full rounded-[0.8cqw]"
+                    title={day ? `${day.date}: ${day.count}` : undefined}
+                    style={{
+                      background: day && day.count > 0 ? accent : ink,
+                      opacity: day ? (day.count > 0 ? 0.35 + level * 0.65 : 0.12) : 0,
+                    }}
+                  />
+                );
+              })}
+            </div>
+          ))}
         </div>
       ))}
     </div>

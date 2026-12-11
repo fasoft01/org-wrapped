@@ -20,7 +20,8 @@ export function Landing({ error, setupError }: { error?: string; setupError?: st
     <div className="flex min-h-dvh flex-col">
       {setupError && (
         <div role="status" className="bg-sun px-4 py-2.5 text-center text-sm font-medium text-ink">
-          <b>Sign-in isn&apos;t set up yet.</b> {setupError} The demo works without it.
+          <b>Sign-in isn&apos;t set up yet.</b> <span className="hidden sm:inline">{setupError} </span>
+          <span className="sm:hidden">Fill in .env.local to enable it. </span>The demo works without it.
         </div>
       )}
       <Nav />
@@ -88,17 +89,17 @@ function Hero({ error }: { error?: string }) {
   return (
     <section className="relative overflow-hidden">
       {/* A living contribution graph; faded out where the headline sits. */}
-      <div className="absolute inset-0 [mask-image:radial-gradient(ellipse_80%_70%_at_70%_40%,black_30%,transparent_85%)]">
+      <div className="absolute inset-0 [mask-image:linear-gradient(to_bottom,rgba(0,0,0,0.6),transparent_38%)] lg:[mask-image:linear-gradient(to_right,transparent_32%,black_68%)]">
         <CommitField />
       </div>
       <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pt-14 pb-20 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:pt-20">
         <div className="animate-rise">
           <a
             href={REPO_URL}
-            className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)] py-1.5 pr-3.5 pl-1.5 text-sm font-medium hover:border-[var(--fg)]"
+            className="inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)] py-1.5 pr-3.5 pl-1.5 text-[13px] font-medium whitespace-nowrap hover:border-[var(--fg)] sm:text-sm"
           >
             <span className="rounded-full bg-vermilion px-2.5 py-0.5 text-xs font-bold text-white">Open source</span>
-            MIT licensed · self-hosted · no database
+            <span className="truncate">MIT · self-hosted · no database</span>
           </a>
           <h1 className="display mt-6 text-[clamp(56px,9vw,112px)] [text-wrap:balance]">
             Your team&apos;s year in code, <span className="text-vermilion">wrapped.</span>
@@ -107,16 +108,16 @@ function Hero({ error }: { error?: string }) {
             A story of your year on GitHub: commits, reviews, your power hour, the late nights and the nickname you earned, scored by its
             own soundtrack. Sign in with your organization and every developer on the team gets one, plus a dashboard.
           </p>
-          <div className="mt-9 flex flex-wrap items-center gap-3">
+          <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <a
               href="/api/auth/login?mode=personal"
-              className="inline-flex h-14 items-center gap-3 rounded-full bg-vermilion px-7 text-lg font-semibold text-white shadow-[0_10px_30px_-10px_var(--color-vermilion)] transition hover:-translate-y-0.5"
+              className="inline-flex h-14 items-center justify-center gap-3 rounded-full bg-vermilion px-7 text-lg font-semibold text-white shadow-[0_10px_30px_-10px_var(--color-vermilion)] transition hover:-translate-y-0.5"
             >
               <GitHubIcon /> Get my personal wrap
             </a>
             <Link
               href="/demo"
-              className="inline-flex h-14 items-center gap-3 rounded-full border border-[var(--line)] px-7 text-lg font-semibold transition hover:border-[var(--fg)]"
+              className="inline-flex h-14 items-center justify-center gap-3 rounded-full border border-[var(--line)] bg-[var(--bg)] px-7 text-lg font-semibold transition hover:border-[var(--fg)]"
             >
               <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
                 <path d="M8 5v14l11-7z" />
@@ -146,44 +147,44 @@ function Hero({ error }: { error?: string }) {
 /** A phone frame showing the nickname card, with two cards peeking out behind it. */
 function PhonePreview() {
   return (
-    <Link href="/demo" aria-label="Open the demo wrap" className="group relative mx-auto block h-[560px] w-full max-w-[420px]">
-      <div
-        className="absolute top-14 left-0 aspect-[9/16] w-[46%] animate-float rounded-[26px] bg-cobalt p-5 text-white shadow-2xl"
-        style={{ ["--tilt" as string]: "-11deg" }}
-      >
-        <div className="display text-2xl">After hours</div>
-        <div className="display mt-auto pt-24 text-6xl text-sun">38%</div>
-        <p className="text-sm font-semibold">of commits outside 8 to 6</p>
+    <Link
+      href="/demo"
+      aria-label="Open the demo wrap"
+      className="group relative mx-auto block h-[400px] w-full max-w-[330px] sm:h-[560px] sm:max-w-[420px]"
+    >
+      <div className="absolute top-20 left-0 flex aspect-[9/16] w-[40%] animate-float flex-col rounded-[26px] bg-cobalt p-4 text-white shadow-2xl [--tilt:-5deg] sm:-left-[6%] sm:w-[44%] sm:[--tilt:-11deg]">
+        <div className="display text-base sm:text-xl">After hours</div>
+        <div className="display mt-auto text-3xl text-sun sm:text-5xl">38%</div>
+        <p className="hidden w-[60%] text-xs leading-snug font-semibold sm:block">of commits after 6pm</p>
       </div>
-      <div
-        className="absolute top-6 right-0 aspect-[9/16] w-[46%] animate-float rounded-[26px] bg-sun p-5 text-ink shadow-2xl [animation-delay:1.2s]"
-        style={{ ["--tilt" as string]: "10deg" }}
-      >
-        <div className="display text-2xl">Power hour</div>
-        <MiniClock />
-        <div className="display text-5xl text-vermilion">21:00</div>
+      <div className="absolute top-8 right-0 flex aspect-[9/16] w-[40%] animate-float flex-col items-end rounded-[26px] bg-sun p-4 text-right text-ink shadow-2xl [--tilt:5deg] [animation-delay:1.2s] sm:-right-[6%] sm:w-[44%] sm:[--tilt:10deg]">
+        <div className="display text-base sm:text-xl">Power hour</div>
+        <div className="mt-auto w-[62%]">
+          <MiniClock />
+        </div>
+        <div className="display text-2xl text-vermilion sm:text-4xl">21:00</div>
       </div>
-      <div className="absolute top-0 left-1/2 aspect-[9/18.5] w-[62%] -translate-x-1/2 rounded-[42px] bg-ink p-2.5 shadow-[0_40px_80px_-30px_rgba(0,0,0,.6)] transition duration-500 group-hover:-translate-y-2">
-        <div className="relative flex h-full flex-col overflow-hidden rounded-[34px] bg-night p-5 text-paper">
-          <div className="mx-auto mb-4 h-5 w-20 rounded-full bg-black" />
+      <div className="@container absolute top-0 left-1/2 aspect-[9/18.5] w-[50%] -translate-x-1/2 rounded-[42px] bg-ink p-2.5 shadow-[0_40px_80px_-30px_rgba(0,0,0,.6)] transition duration-500 group-hover:-translate-y-2 sm:w-[56%]">
+        <div className="relative flex h-full flex-col overflow-hidden rounded-[34px] bg-night p-[9cqw] text-paper">
+          <div className="mx-auto mb-[7cqw] h-[9cqw] w-[36cqw] rounded-full bg-black" />
           <div className="flex gap-1">
             {Array.from({ length: 10 }, (_, i) => (
               <div key={i} className={`h-1 flex-1 rounded-full ${i < 9 ? "bg-white" : "bg-white/30"}`} />
             ))}
           </div>
-          <p className="display mt-8 text-2xl">This year, you were</p>
-          <div className="display mt-3 text-[46px] leading-[0.88] text-pink">Midnight Committer</div>
-          <p className="mt-4 text-sm leading-snug opacity-80">
+          <p className="display mt-[14cqw] text-[11cqw]">This year, you were</p>
+          <div className="display mt-[5cqw] text-[18cqw] leading-[0.88] text-pink">Midnight Committer</div>
+          <p className="mt-[7cqw] text-[6.4cqw] leading-snug opacity-80">
             31% of your commits landed between 10pm and 5am. The bugs fear you after dark.
           </p>
-          <div className="mt-auto flex flex-wrap gap-1.5">
+          <div className="mt-auto flex flex-wrap gap-[2.5cqw]">
             {["LGTM Dispenser", "Straight to Prod", "Bug Whisperer"].map((b) => (
-              <span key={b} className="rounded-full border border-white/60 px-2.5 py-1 text-[11px] font-semibold">
+              <span key={b} className="rounded-full border border-white/60 px-[4.5cqw] py-[1.8cqw] text-[5cqw] font-semibold">
                 {b}
               </span>
             ))}
           </div>
-          <Equalizer className="absolute right-5 bottom-[118px] h-5" />
+          <Equalizer className="absolute right-[9cqw] bottom-[10cqw] h-[8cqw]" />
         </div>
       </div>
     </Link>

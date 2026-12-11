@@ -144,19 +144,23 @@ html {
 }
 
 /*
- * The story card is always 9:16 and as large as the screen allows in both
- * directions, so card text (sized in cqw) never clips or overflows. On phones
- * it fills the width and the leftover space shares the card's colour.
+ * Card text is sized in cqw, so the card must never be wider than 9:16 of the
+ * available height or it would overflow. On phones the card fills the whole
+ * screen (taller is fine: cards spread vertically); on larger screens it is
+ * a framed 9:16 card.
  */
 .story-stage {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .story-card {
-  aspect-ratio: 9 / 16;
-  width: min(100vw, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 9 / 16));
+  --screen-h: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: var(--screen-h);
+  width: min(100vw, calc(var(--screen-h) * 9 / 16));
 }
 @media (min-width: 640px) {
   .story-card {
+    height: auto;
+    aspect-ratio: 9 / 16;
     width: min(calc(100vw - 2rem), calc((100dvh - 7rem) * 9 / 16), 500px);
     border-radius: 28px;
   }
