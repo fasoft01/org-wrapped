@@ -1,0 +1,56 @@
+import { EncryptJWT, jwtDecrypt, base64url } from "jose";
+
+/**
+ * What the session cookie holds. The GitHub token never reaches the browser
+ * in readable form: the whole payload is encrypted (JWE, A256GCM) with a key
+ * derived from SESSION_SECRET, and the cookie is httpOnly.
+ */
+/**
+ * "personal": signed in with read:user only, enough for a person's own wrap
+ * from public data. "org": also granted read:org and repo, for dashboards.
+ */
+export type AccessLevel = "personal" | "org";
+
+export interface SessionData {
+  token: string;
+  login: string;
+  name: string | null;
+  avatarUrl: string;
+  access: AccessLevel;
+}
+
+const ALG = "dir";
+const ENC = "A256GCM";
+
+async function keyFrom(secret: string): Promise<Uint8Array> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  return new Uint8Array(digest);
+}
+
+export async function seal(data: SessionData, secret: string, maxAgeSeconds: number): Promise<string> {
+  return new EncryptJWT({ ...data })
+    .setProtectedHeader({ alg: ALG, enc: ENC })
+    .setIssuedAt()
+    .setExpirationTime(`${maxAgeSeconds}s`)
+    .encrypt(await keyFrom(secret));
+}
+
+/** Returns null for anything tampered with, expired or sealed with another secret. */
+export async function unseal(value: string, secret: string): Promise<SessionData | null> {
+  try {
+    const { payload } = await jwtDecrypt(value, await keyFrom(secret), {
+      keyManagementAlgorithms: [ALG],
+      contentEncryptionAlgorithms: [ENC],
+    });
+    const { token, login, name, avatarUrl, access } = payload as Partial<SessionData>;
+    if (typeof token !== "string" || typeof login !== "string" || typeof avatarUrl !== "string") return null;
+    return { token, login, name: typeof name === "string" ? name : null, avatarUrl, access: access === "personal" ? "personal" : "org" };
+  } catch {
+    return null;
+  }
+}
+
+/** Random value for the OAuth `state` parameter (CSRF protection). */
+export function randomState(): string {
+  return base64url.encode(crypto.getRandomValues(new Uint8Array(24)));
+}

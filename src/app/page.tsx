@@ -1,69 +1,159 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Suspense } from "react";
+import { LogoMark } from "@/components/brand";
+import { OpenWrapForm } from "@/components/open-wrap-form";
+import { Landing } from "@/components/landing/landing";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
+import { Avatar, Panel } from "@/components/ui";
+import { getSession, type Session } from "@/lib/auth/session";
+import { ConfigError } from "@/lib/config";
+import { getViewer, getViewerOrgs } from "@/lib/data";
+import { guarded } from "@/lib/guard";
 
-export default function Home() {
+export default function HomePage(props: PageProps<"/">) {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <Suspense fallback={<div className="min-h-dvh" />}>
+      <Home searchParams={props.searchParams} />
+    </Suspense>
+  );
+}
+
+async function Home({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
+  let session: Session | null;
+  try {
+    session = await getSession();
+  } catch (error) {
+    if (error instanceof ConfigError) return <Landing setupError={error.message} />;
+    throw error;
+  }
+  const { error } = await searchParams;
+  return session ? guarded(() => SignedIn({ session })) : <Landing error={typeof error === "string" ? error : undefined} />;
+}
+
+async function SignedIn({ session }: { session: Session }) {
+  if (session.access === "personal") return PersonalHome({ session });
+  const [viewer, orgs] = await Promise.all([getViewer(session), getViewerOrgs(session)]);
+  return (
+    <>
+      <SiteHeader session={session} viewer={viewer} />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 sm:px-6">
+        <section className="flex flex-col gap-6 py-8 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="display text-[clamp(44px,7vw,80px)]">Hey {(viewer.name ?? viewer.login).split(" ")[0]}.</h1>
+            <p className="mt-2 text-lg text-[var(--muted)]">
+              Your year is ready to unwrap. Pick an organization, or open your own wrap across everything you worked on.
+            </p>
+          </div>
+          <Link
+            href="/me"
+            className="inline-flex h-14 shrink-0 items-center gap-3 rounded-full bg-vermilion px-7 text-lg font-semibold text-white"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+            <LogoMark className="size-6" /> Unwrap my year
+          </Link>
+        </section>
+
+        {orgs.length === 0 ? (
+          <Panel className="p-8">
+            <h2 className="display text-3xl">No organizations yet</h2>
+            <p className="mt-2 text-[var(--muted)]">
+              You&apos;re not a member of any organization this deployment allows, or the organization hasn&apos;t approved this app. Org
+              owners can approve it on GitHub under Settings → Third-party access.
+            </p>
+          </Panel>
+        ) : (
+          <>
+            <h2 className="display mb-4 text-3xl">Your organizations</h2>
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {orgs.map((org) => (
+                <li key={org.login}>
+                  <Panel className="flex h-full flex-col gap-5 p-5">
+                    <div className="flex items-center gap-3">
+                      <Avatar src={org.avatarUrl} alt="" size={48} className="rounded-xl" />
+                      <div>
+                        <div className="font-semibold">{org.name ?? org.login}</div>
+                        <div className="text-sm text-[var(--muted)]">{org.viewerCanAdminister ? "Owner" : "Member"}</div>
+                      </div>
+                    </div>
+                    <div className="mt-auto flex flex-wrap gap-2">
+                      <Link
+                        href={`/org/${org.login}`}
+                        className="inline-flex h-11 items-center rounded-full bg-[var(--fg)] px-5 text-sm font-semibold text-[var(--bg)]"
+                      >
+                        Team dashboard
+                      </Link>
+                      <Link
+                        href={`/org/${org.login}/${viewer.login}`}
+                        className="inline-flex h-11 items-center rounded-full border border-[var(--line)] px-5 text-sm font-semibold hover:border-[var(--fg)]"
+                      >
+                        My wrap here
+                      </Link>
+                    </div>
+                  </Panel>
+                </li>
+              ))}
+            </ul>
+            <Panel className="mt-8 p-6">
+              <h2 className="display text-3xl">Open a teammate&apos;s wrap</h2>
+              <p className="mt-1 mb-5 text-[var(--muted)]">Type their GitHub username.</p>
+              <OpenWrapForm orgs={orgs.map((o) => o.login)} />
+            </Panel>
+          </>
+        )}
       </main>
-    </div>
+      <SiteFooter />
+    </>
+  );
+}
+
+/** Signed in with read:user only: their own wrap, and a way to connect an org later. */
+async function PersonalHome({ session }: { session: Session }) {
+  const viewer = await getViewer(session);
+  const first = (viewer.name ?? viewer.login).split(" ")[0];
+  return (
+    <>
+      <SiteHeader session={session} viewer={viewer} />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 sm:px-6">
+        <section className="grid items-center gap-10 py-10 lg:grid-cols-[1.2fr_1fr]">
+          <div>
+            <h1 className="display text-[clamp(52px,8vw,96px)]">
+              {first}, your year is <span className="text-vermilion">ready.</span>
+            </h1>
+            <p className="mt-4 max-w-xl text-lg text-[var(--muted)]">
+              Built from your public GitHub activity: commits, pull requests, reviews and the hours you kept. Press play and turn the sound
+              up.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link
+                href="/me"
+                className="inline-flex h-14 items-center gap-3 rounded-full bg-vermilion px-7 text-lg font-semibold text-white"
+              >
+                <LogoMark className="size-6" /> Unwrap my year
+              </Link>
+              <Link
+                href={`/me?year=${new Date().getUTCFullYear() - 1}`}
+                className="inline-flex h-14 items-center rounded-full border border-[var(--line)] px-7 text-lg font-semibold hover:border-[var(--fg)]"
+              >
+                Last year&apos;s wrap
+              </Link>
+            </div>
+          </div>
+          <Panel className="p-7">
+            <h2 className="display text-3xl">Want the full picture?</h2>
+            <p className="mt-2 text-[var(--muted)]">
+              Private repositories and your team&apos;s dashboard need organization access: GitHub&apos;s read:org and repo permissions. The
+              app only ever reads.
+            </p>
+            <a
+              href="/api/auth/login"
+              className="mt-5 inline-flex h-12 items-center rounded-full bg-[var(--fg)] px-6 font-semibold text-[var(--bg)]"
+            >
+              Connect my organization
+            </a>
+          </Panel>
+        </section>
+      </main>
+      <SiteFooter />
+    </>
   );
 }

@@ -1,0 +1,267 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+
+export interface LeaderboardRow {
+  login: string;
+  name: string | null;
+  avatarUrl: string;
+  commits: number;
+  mergedPullRequests: number;
+  reviewedForOthers: number;
+  openPullRequests: number;
+  abandonedPullRequests: number;
+  activeDays: number;
+  longestStreak: number;
+  months: number[];
+}
+
+type SortKey = "commits" | "mergedPullRequests" | "reviewedForOthers" | "activeDays" | "longestStreak" | "openPullRequests";
+
+const COLUMNS: { key: SortKey; label: string; short: string; flag?: boolean }[] = [
+  { key: "commits", label: "Commits", short: "Commits" },
+  { key: "mergedPullRequests", label: "Pull requests merged", short: "Merged" },
+  { key: "reviewedForOthers", label: "Pull requests reviewed for others", short: "Reviews" },
+  { key: "activeDays", label: "Active days", short: "Days" },
+  { key: "longestStreak", label: "Longest streak in days", short: "Streak" },
+  { key: "openPullRequests", label: "Pull requests still open (unmerged work)", short: "Open PRs", flag: true },
+];
+
+/** Open pull requests at or above this count get flagged. */
+const OPEN_PR_FLAG = 3;
+
+export function Leaderboard({ rows, org, year, canOpen }: { rows: LeaderboardRow[]; org: string; year: number; canOpen: boolean }) {
+  const [sort, setSort] = useState<SortKey>("commits");
+  const [query, setQuery] = useState("");
+
+  const ranked = useMemo(() => rows.toSorted((a, b) => b[sort] - a[sort] || a.login.localeCompare(b.login)), [rows, sort]);
+  const rankOf = useMemo(() => new Map(ranked.map((r, i) => [r.login, i + 1])), [ranked]);
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase().replace(/^@/, "");
+    return q ? ranked.filter((r) => r.login.toLowerCase().includes(q) || r.name?.toLowerCase().includes(q)) : ranked;
+  }, [ranked, query]);
+  const max = Math.max(1, ...rows.map((r) => r[sort]));
+  const column = COLUMNS.find((c) => c.key === sort)!;
+  const href = (r: LeaderboardRow) => `/org/${org}/${r.login}?year=${year}`;
+
+  return (
+    <div className="overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--surface)]">
+      <div className="flex flex-col gap-3 border-b border-[var(--line)] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="display text-3xl">Leaderboard</h2>
+        <label className="relative">
+          <span className="sr-only">Search members</span>
+          <svg
+            viewBox="0 0 24 24"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--muted)]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+          </svg>
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search members"
+            className="h-11 w-full rounded-full border border-[var(--line)] bg-[var(--bg)] pr-4 pl-10 text-base sm:w-64"
+          />
+        </label>
+      </div>
+
+      {/* Sort chips: the only sort control on phones, a shortcut on desktop. */}
+      <div
+        className="flex [scrollbar-width:none] gap-2 overflow-x-auto border-b border-[var(--line)] px-4 py-3 md:hidden"
+        role="group"
+        aria-label="Rank by"
+      >
+        {COLUMNS.map((c) => (
+          <button
+            key={c.key}
+            onClick={() => setSort(c.key)}
+            aria-pressed={sort === c.key}
+            className={`h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${sort === c.key ? "bg-[var(--fg)] text-[var(--bg)]" : "border border-[var(--line)]"}`}
+          >
+            {c.short}
+          </button>
+        ))}
+      </div>
+
+      {/* Phones: one card per person, showing the ranked metric big. */}
+      <ol className="divide-y divide-[var(--line)] md:hidden">
+        {visible.map((r) => {
+          const rank = rankOf.get(r.login)!;
+          const body = (
+            <>
+              <span className={`display w-8 shrink-0 text-2xl ${rank <= 3 ? "text-vermilion" : "text-[var(--muted)]"}`}>{rank}</span>
+              <Avatar row={r} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{r.name ?? r.login}</span>
+                <span className="block truncate text-sm text-[var(--muted)]">
+                  {r.commits.toLocaleString("en")} commits · {r.mergedPullRequests} merged · {r.reviewedForOthers} reviews
+                </span>
+                {r.openPullRequests >= OPEN_PR_FLAG && sort !== "openPullRequests" && <OpenFlag count={r.openPullRequests} />}
+              </span>
+              <span className="shrink-0 text-right">
+                <span className={`display tabular block text-2xl ${column.flag && r[sort] >= OPEN_PR_FLAG ? "text-vermilion" : ""}`}>
+                  {r[sort].toLocaleString("en")}
+                </span>
+                <span className="block text-xs text-[var(--muted)]">{column.short.toLowerCase()}</span>
+              </span>
+            </>
+          );
+          return (
+            <li key={r.login}>
+              {canOpen ? (
+                <Link href={href(r)} className="flex min-h-16 items-center gap-3 px-4 py-3 active:bg-[var(--bg)]">
+                  {body}
+                </Link>
+              ) : (
+                <div className="flex min-h-16 items-center gap-3 px-4 py-3">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      {/* Tablets and up: the full table. */}
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="text-xs font-semibold text-[var(--muted)]">
+              <th scope="col" className="w-14 py-3 pl-5">
+                #
+              </th>
+              <th scope="col" className="py-3">
+                Developer
+              </th>
+              {COLUMNS.map((c) => (
+                <th key={c.key} scope="col" className="py-3 pr-3 text-right lg:pr-5" aria-sort={sort === c.key ? "descending" : "none"}>
+                  <button
+                    onClick={() => setSort(c.key)}
+                    title={c.label}
+                    className={`inline-flex h-8 items-center gap-1 rounded-full px-3 whitespace-nowrap ${sort === c.key ? "bg-[var(--fg)] text-[var(--bg)]" : "hover:bg-[var(--line)]"}`}
+                  >
+                    {c.short}
+                    {sort === c.key && <span aria-hidden="true">↓</span>}
+                  </button>
+                </th>
+              ))}
+              <th scope="col" className="hidden py-3 pr-5 text-right lg:table-cell">
+                Year
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((r) => {
+              const rank = rankOf.get(r.login)!;
+              return (
+                <tr key={r.login} className="group border-t border-[var(--line)] hover:bg-[var(--bg)]">
+                  <td className={`display py-3 pl-5 text-2xl ${rank <= 3 ? "text-vermilion" : "text-[var(--muted)]"}`}>{rank}</td>
+                  <td className="py-3">
+                    {canOpen ? (
+                      <Link href={href(r)} className="flex items-center gap-3 rounded-lg">
+                        <Who row={r} />
+                        <span className="ml-1 hidden rounded-full bg-vermilion px-2.5 py-0.5 text-xs font-semibold text-white xl:group-hover:inline">
+                          Unwrap
+                        </span>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <Who row={r} />
+                      </div>
+                    )}
+                  </td>
+                  {COLUMNS.map((c) => {
+                    const value = r[c.key];
+                    const flagged = c.flag && value >= OPEN_PR_FLAG;
+                    return (
+                      <td key={c.key} className="tabular py-3 pr-3 text-right lg:pr-5">
+                        {c.key === sort ? (
+                          <div className="flex items-center justify-end gap-3">
+                            <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-[var(--line)] xl:block">
+                              <div
+                                className={`h-full rounded-full ${flagged ? "bg-sun" : "bg-vermilion"}`}
+                                style={{ width: `${(value / max) * 100}%` }}
+                              />
+                            </div>
+                            <span className={`font-semibold ${flagged ? "text-vermilion" : ""}`}>{value.toLocaleString("en")}</span>
+                          </div>
+                        ) : flagged ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-full bg-sun px-2.5 py-0.5 text-sm font-semibold text-ink"
+                            title={`${value} pull requests still open`}
+                          >
+                            {value}
+                          </span>
+                        ) : (
+                          <span className="text-[var(--muted)]">{value.toLocaleString("en")}</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className="hidden py-3 pr-5 lg:table-cell">
+                    <Sparkline values={r.months} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {visible.length === 0 && <p className="px-4 py-10 text-center text-[var(--muted)]">No one matches “{query}”.</p>}
+
+      <p className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--muted)]">
+        <span className="mr-1.5 inline-block size-2.5 rounded-full bg-sun align-middle" />
+        Highlighted: {OPEN_PR_FLAG}+ pull requests still open. Unmerged work is invisible work.
+      </p>
+    </div>
+  );
+}
+
+function OpenFlag({ count }: { count: number }) {
+  return <span className="mt-1 inline-flex rounded-full bg-sun px-2 py-0.5 text-xs font-semibold text-ink">{count} PRs open</span>;
+}
+
+function Avatar({ row }: { row: LeaderboardRow }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={`${row.avatarUrl}${row.avatarUrl.includes("?") ? "&" : "?"}s=80`}
+      alt=""
+      width={40}
+      height={40}
+      className="size-10 shrink-0 rounded-full bg-[var(--line)]"
+    />
+  );
+}
+
+function Who({ row }: { row: LeaderboardRow }) {
+  return (
+    <>
+      <Avatar row={row} />
+      <span className="flex min-w-0 flex-col leading-tight">
+        <span className="truncate font-semibold">{row.name ?? row.login}</span>
+        <span className="truncate text-sm text-[var(--muted)]">@{row.login}</span>
+      </span>
+    </>
+  );
+}
+
+function Sparkline({ values }: { values: number[] }) {
+  const max = Math.max(1, ...values);
+  return (
+    <div className="ml-auto flex h-7 w-24 items-end gap-[2px]" role="img" aria-label="Contributions per month">
+      {values.map((v, i) => (
+        <span
+          key={i}
+          className="flex-1 rounded-sm bg-[var(--fg)]"
+          style={{ height: `${Math.max(6, (v / max) * 100)}%`, opacity: v ? 0.25 + (v / max) * 0.75 : 0.12 }}
+        />
+      ))}
+    </div>
+  );
+}

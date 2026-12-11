@@ -1,0 +1,235 @@
+/** GraphQL documents, kept apart from the code that pages through them. */
+
+const CALENDAR = `contributionCalendar { weeks { contributionDays { date contributionCount } } }`;
+const TOTALS = `totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalIssueContributions restrictedContributionsCount`;
+
+export const VIEWER = /* GraphQL */ `
+  query Viewer {
+    viewer {
+      login
+      name
+      avatarUrl
+      organizations(first: 100) {
+        nodes {
+          login
+          name
+          avatarUrl
+          viewerCanAdminister
+        }
+      }
+    }
+  }
+`;
+
+export const ORGANIZATION = /* GraphQL */ `
+  query Organization($org: String!, $after: String) {
+    organization(login: $org) {
+      id
+      login
+      name
+      avatarUrl
+      viewerCanAdminister
+      viewerIsAMember
+      membersWithRole(first: 100, after: $after) {
+        totalCount
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          login
+          name
+          avatarUrl
+        }
+      }
+    }
+  }
+`;
+
+/**
+ * One query covers several teammates at once: their contribution totals and
+ * calendar for the org, plus search counts: pull requests merged, other
+ * people's pull requests reviewed, and unmerged work (open now, or closed
+ * without merging). Logins arrive as variables.
+ */
+export function teamBatch(size: number): string {
+  const vars = Array.from(
+    { length: size },
+    (_, i) => `$l${i}: String!, $m${i}: String!, $r${i}: String!, $o${i}: String!, $a${i}: String!`,
+  ).join(", ");
+  const fields = Array.from(
+    { length: size },
+    (_, i) => `
+      u${i}: user(login: $l${i}) {
+        login name avatarUrl
+        contributionsCollection(organizationID: $orgId, from: $from, to: $to) { ${TOTALS} ${CALENDAR} }
+      }
+      m${i}: search(query: $m${i}, type: ISSUE, first: 0) { issueCount }
+      r${i}: search(query: $r${i}, type: ISSUE, first: 0) { issueCount }
+      o${i}: search(query: $o${i}, type: ISSUE, first: 0) { issueCount }
+      a${i}: search(query: $a${i}, type: ISSUE, first: 0) { issueCount }`,
+  ).join("\n");
+  return `query TeamBatch($orgId: ID!, $from: DateTime!, $to: DateTime!, ${vars}) { ${fields} }`;
+}
+
+export const USER_SUMMARY = /* GraphQL */ `
+  query UserSummary($login: String!, $orgId: ID, $from: DateTime!, $to: DateTime!) {
+    user(login: $login) {
+      id
+      login
+      name
+      avatarUrl
+      contributionsCollection(organizationID: $orgId, from: $from, to: $to) {
+        ${TOTALS}
+        ${CALENDAR}
+        commitContributionsByRepository(maxRepositories: 25) {
+          repository { name owner { login } nameWithOwner url isPrivate primaryLanguage { name color } }
+          contributions { totalCount }
+        }
+      }
+    }
+  }
+`;
+
+export const USER_REVIEWS = /* GraphQL */ `
+  query UserReviews($login: String!, $orgId: ID, $from: DateTime!, $to: DateTime!, $after: String) {
+    user(login: $login) {
+      contributionsCollection(organizationID: $orgId, from: $from, to: $to) {
+        pullRequestReviewContributions(first: 100, after: $after) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            pullRequestReview {
+              state
+              submittedAt
+            }
+            pullRequest {
+              author {
+                login
+              }
+              repository {
+                nameWithOwner
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+export const REPO_BRANCHES = /* GraphQL */ `
+  query RepoBranches($owner: String!, $name: String!) {
+    repository(owner: $owner, name: $name) {
+      defaultBranchRef {
+        name
+      }
+      refs(refPrefix: "refs/heads/", first: 100, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
+        nodes {
+          name
+          target {
+            ... on Commit {
+              committedDate
+              author {
+                user {
+                  login
+                }
+              }
+            }
+          }
+          merged: associatedPullRequests(states: [MERGED]) {
+            totalCount
+          }
+          open: associatedPullRequests(states: [OPEN]) {
+            totalCount
+          }
+        }
+      }
+    }
+  }
+`;
+
+/**
+ * How many of this author's commits in the year each branch contains, plus,
+ * for each candidate branch `$b{i}`, how far it is ahead of the base branch
+ * (commits the base never received).
+ */
+export function repoBranchCounts(candidates: number): string {
+  const vars = Array.from({ length: candidates }, (_, i) => `, $b${i}: String!`).join("");
+  const compares = Array.from({ length: candidates }, (_, i) => `c${i}: compare(headRef: $b${i}) { aheadBy status }`).join(" ");
+  return `query RepoBranchCounts($owner: String!, $name: String!, $author: ID!, $since: GitTimestamp!, $until: GitTimestamp!, $production: String!, $development: String!${vars}) {
+    repository(owner: $owner, name: $name) {
+      production: ref(qualifiedName: $production) {
+        target { ... on Commit { history(author: { id: $author }, since: $since, until: $until) { totalCount } } }
+      }
+      development: ref(qualifiedName: $development) {
+        ${compares}
+        target { ... on Commit { history(author: { id: $author }, since: $since, until: $until) { totalCount } } }
+      }
+    }
+  }`;
+}
+
+export const REPO_COMMITS = /* GraphQL */ `
+  query RepoCommits(
+    $owner: String!
+    $name: String!
+    $branch: String!
+    $author: ID!
+    $since: GitTimestamp!
+    $until: GitTimestamp!
+    $after: String
+  ) {
+    repository(owner: $owner, name: $name) {
+      ref(qualifiedName: $branch) {
+        target {
+          ... on Commit {
+            history(first: 100, after: $after, author: { id: $author }, since: $since, until: $until) {
+              pageInfo {
+                hasNextPage
+                endCursor
+              }
+              nodes {
+                oid
+                authoredDate
+                messageHeadline
+                additions
+                deletions
+                url
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+export const PULL_REQUEST_SEARCH = /* GraphQL */ `
+  query PullRequestSearch($q: String!, $after: String) {
+    search(query: $q, type: ISSUE, first: 100, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        ... on PullRequest {
+          number
+          title
+          url
+          createdAt
+          mergedAt
+          closedAt
+          additions
+          deletions
+          baseRefName
+          repository {
+            nameWithOwner
+          }
+        }
+      }
+    }
+  }
+`;

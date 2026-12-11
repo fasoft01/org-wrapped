@@ -1,0 +1,493 @@
+import "server-only";
+import { DEFAULT_BRANCH_NAMES, resolveBranches, type BranchNames } from "../wrap/branches";
+import type {
+  CalendarDay,
+  RawActivity,
+  RawCommit,
+  RawPullRequest,
+  RawRepositoryContribution,
+  RawReview,
+  RawUnmergedBranch,
+  RepositoryBranches,
+  ReviewState,
+} from "../wrap/types";
+import { graphql, mapLimit } from "./client";
+import * as Q from "./queries";
+import { yearRange } from "./validate";
+
+// Caps that keep one wrap under ~60 GraphQL calls. When hit, the wrap is
+// marked `truncated` and the UI says the detail is a sample.
+const MAX_REPOS_FOR_COMMITS = 12;
+const MAX_COMMIT_PAGES_PER_REPO = 5;
+const MAX_REVIEW_PAGES = 10;
+const MAX_PR_PAGES = 10;
+const TEAM_BATCH_SIZE = 6;
+
+interface Connection<T> {
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+  nodes: T[];
+}
+
+// ---------------------------------------------------------------- viewer
+
+export interface ViewerOrg {
+  login: string;
+  name: string | null;
+  avatarUrl: string;
+  viewerCanAdminister: boolean;
+}
+
+export interface Viewer {
+  login: string;
+  name: string | null;
+  avatarUrl: string;
+  organizations: ViewerOrg[];
+}
+
+export async function fetchViewer(token: string): Promise<Viewer> {
+  const data = await graphql<{ viewer: Omit<Viewer, "organizations"> & { organizations: { nodes: ViewerOrg[] } } }>(token, Q.VIEWER);
+  const { organizations, ...rest } = data.viewer;
+  return { ...rest, organizations: organizations.nodes.filter(Boolean) };
+}
+
+// ---------------------------------------------------------- organization
+
+export interface Member {
+  login: string;
+  name: string | null;
+  avatarUrl: string;
+}
+
+export interface Organization {
+  id: string;
+  login: string;
+  name: string | null;
+  avatarUrl: string;
+  viewerCanAdminister: boolean;
+  viewerIsAMember: boolean;
+  members: Member[];
+}
+
+type OrgPage = Omit<Organization, "members"> & { membersWithRole: Connection<Member> & { totalCount: number } };
+
+/** The organization and all its members, or null when it doesn't exist or the viewer can't see it. */
+export async function fetchOrganization(token: string, org: string): Promise<Organization | null> {
+  const members: Member[] = [];
+  let after: string | null = null;
+  let head: Omit<Organization, "members"> | null = null;
+  do {
+    const data: { organization: OrgPage | null } = await graphql(token, Q.ORGANIZATION, { org, after });
+    if (!data.organization) return null;
+    const { membersWithRole, ...rest } = data.organization;
+    head = rest;
+    members.push(...membersWithRole.nodes.filter(Boolean));
+    after = membersWithRole.pageInfo.hasNextPage ? membersWithRole.pageInfo.endCursor : null;
+  } while (after);
+  return { ...head, members };
+}
+
+// ------------------------------------------------------------------ team
+
+export interface TeamMemberStats extends Member {
+  commits: number;
+  pullRequests: number;
+  mergedPullRequests: number;
+  reviews: number;
+  reviewedForOthers: number;
+  /** Pull requests open right now, whenever they were opened. */
+  openPullRequests: number;
+  /** Pull requests opened this year and closed without merging. */
+  abandonedPullRequests: number;
+  issues: number;
+  restricted: number;
+  activeDays: number;
+  longestStreak: number;
+  /** Contributions per month, index 0 = January. */
+  months: number[];
+}
+
+interface ContributionTotals {
+  totalCommitContributions: number;
+  totalPullRequestContributions: number;
+  totalPullRequestReviewContributions: number;
+  totalIssueContributions: number;
+  restrictedContributionsCount: number;
+  contributionCalendar: { weeks: { contributionDays: { date: string; contributionCount: number }[] }[] };
+}
+
+/** Leaderboard numbers for every member, a few members per GraphQL call. */
+export async function fetchTeamStats(token: string, org: Organization, year: number): Promise<TeamMemberStats[]> {
+  const range = yearRange(year);
+  const batches: Member[][] = [];
+  for (let i = 0; i < org.members.length; i += TEAM_BATCH_SIZE) batches.push(org.members.slice(i, i + TEAM_BATCH_SIZE));
+
+  const results = await mapLimit(batches, 2, async (batch) => {
+    const variables: Record<string, string> = { orgId: org.id, from: range.from, to: range.to };
+    batch.forEach((m, i) => {
+      variables[`l${i}`] = m.login;
+      variables[`m${i}`] = `is:pr is:merged author:${m.login} org:${org.login} merged:${range.fromDate}..${range.toDate}`;
+      variables[`r${i}`] = `is:pr reviewed-by:${m.login} -author:${m.login} org:${org.login} created:${range.fromDate}..${range.toDate}`;
+      variables[`o${i}`] = `is:pr is:open author:${m.login} org:${org.login}`;
+      variables[`a${i}`] = `is:pr is:closed is:unmerged author:${m.login} org:${org.login} created:${range.fromDate}..${range.toDate}`;
+    });
+    type Batch = Record<string, { contributionsCollection: ContributionTotals } | { issueCount: number } | null>;
+    const data = await graphql<Batch>(token, Q.teamBatch(batch.length), variables);
+
+    return batch.map((member, i): TeamMemberStats => {
+      const user = data[`u${i}`] as { contributionsCollection: ContributionTotals } | null;
+      const c = user?.contributionsCollection;
+      const calendar = c ? flattenCalendar(c.contributionCalendar) : [];
+      return {
+        ...member,
+        commits: c?.totalCommitContributions ?? 0,
+        pullRequests: c?.totalPullRequestContributions ?? 0,
+        mergedPullRequests: (data[`m${i}`] as { issueCount: number } | null)?.issueCount ?? 0,
+        reviews: c?.totalPullRequestReviewContributions ?? 0,
+        reviewedForOthers: (data[`r${i}`] as { issueCount: number } | null)?.issueCount ?? 0,
+        openPullRequests: (data[`o${i}`] as { issueCount: number } | null)?.issueCount ?? 0,
+        abandonedPullRequests: (data[`a${i}`] as { issueCount: number } | null)?.issueCount ?? 0,
+        issues: c?.totalIssueContributions ?? 0,
+        restricted: c?.restrictedContributionsCount ?? 0,
+        ...calendarSummary(calendar),
+      };
+    });
+  });
+  return results.flat();
+}
+
+function calendarSummary(days: CalendarDay[]): Pick<TeamMemberStats, "activeDays" | "longestStreak" | "months"> {
+  const months = new Array<number>(12).fill(0);
+  let activeDays = 0;
+  let streak = 0;
+  let longestStreak = 0;
+  for (const day of days) {
+    months[Number(day.date.slice(5, 7)) - 1] += day.count;
+    if (day.count > 0) {
+      activeDays++;
+      longestStreak = Math.max(longestStreak, ++streak);
+    } else {
+      streak = 0;
+    }
+  }
+  return { activeDays, longestStreak, months };
+}
+
+// -------------------------------------------------------------- activity
+
+interface UserSummary {
+  user: {
+    id: string;
+    login: string;
+    name: string | null;
+    avatarUrl: string;
+    contributionsCollection: ContributionTotals & {
+      commitContributionsByRepository: {
+        repository: {
+          name: string;
+          owner: { login: string };
+          nameWithOwner: string;
+          url: string;
+          isPrivate: boolean;
+          primaryLanguage: { name: string; color: string | null } | null;
+        };
+        contributions: { totalCount: number };
+      }[];
+    };
+  } | null;
+}
+
+/**
+ * Everything one wrap needs: totals and calendar, then commit timestamps from
+ * the person's busiest repositories, their pull requests and their reviews.
+ * Scoped to one organization when `org` is given.
+ */
+export async function fetchActivity(
+  token: string,
+  login: string,
+  year: number,
+  org: { id: string; login: string } | null,
+  branchNames: BranchNames = DEFAULT_BRANCH_NAMES,
+): Promise<RawActivity | null> {
+  const range = yearRange(year);
+  const scope = { login, orgId: org?.id ?? null, from: range.from, to: range.to };
+
+  const summary = await graphql<UserSummary>(token, Q.USER_SUMMARY, scope);
+  if (!summary.user) return null;
+  const { contributionsCollection: c, ...user } = summary.user;
+
+  const sources = c.commitContributionsByRepository
+    .filter((r) => r.repository)
+    .sort((a, b) => b.contributions.totalCount - a.contributions.totalCount);
+  const repositories: RawRepositoryContribution[] = sources.map((r) => ({
+    name: r.repository.nameWithOwner,
+    url: r.repository.url,
+    isPrivate: r.repository.isPrivate,
+    language: r.repository.primaryLanguage,
+    commits: r.contributions.totalCount,
+  }));
+  const commitSources = sources
+    .slice(0, MAX_REPOS_FOR_COMMITS)
+    .map((r) => ({ owner: r.repository.owner.login, repo: r.repository.name, name: r.repository.nameWithOwner }));
+
+  const [repoDetails, pullRequests, reviewResult] = await Promise.all([
+    fetchRepositoryDetails(token, { id: user.id, login: user.login }, commitSources, range, branchNames),
+    fetchPullRequests(token, login, org?.login ?? null, range),
+    fetchReviews(token, scope),
+  ]);
+
+  for (const repo of repositories) {
+    const details = repoDetails.byRepo.get(repo.name);
+    if (details) repo.branches = details;
+  }
+
+  return {
+    user: { login: user.login, name: user.name, avatarUrl: user.avatarUrl },
+    year,
+    organization: org?.login ?? null,
+    totals: {
+      commits: c.totalCommitContributions,
+      pullRequests: c.totalPullRequestContributions,
+      reviews: c.totalPullRequestReviewContributions,
+      issues: c.totalIssueContributions,
+      restricted: c.restrictedContributionsCount,
+    },
+    calendar: flattenCalendar(c.contributionCalendar),
+    repositories,
+    commits: repoDetails.commits,
+    unmergedBranches: repoDetails.unmerged,
+    pullRequests: pullRequests.items,
+    reviews: reviewResult.items,
+    truncated: repoDetails.truncated || pullRequests.truncated || reviewResult.truncated || repositories.length > MAX_REPOS_FOR_COMMITS,
+  };
+}
+
+type RepoRef = { owner: string; repo: string; name: string };
+type Range = { from: string; to: string };
+
+/**
+ * For each of the person's busiest repos: which branch is production and
+ * which is development, how many of their commits each holds, and their
+ * commit timestamps (read from the development branch, where work lands
+ * first, so nothing is missed before it is released).
+ */
+async function fetchRepositoryDetails(
+  token: string,
+  author: { id: string; login: string },
+  repos: RepoRef[],
+  range: Range,
+  names: BranchNames,
+): Promise<{ commits: RawCommit[]; byRepo: Map<string, RepositoryBranches>; unmerged: RawUnmergedBranch[]; truncated: boolean }> {
+  const byRepo = new Map<string, RepositoryBranches>();
+  const unmerged: RawUnmergedBranch[] = [];
+  let truncated = false;
+
+  const perRepo = await mapLimit(repos, 3, async (ref) => {
+    const details = await fetchBranches(token, ref, author, range, names).catch(() => null);
+    const branches = details?.branches;
+    if (details) {
+      byRepo.set(ref.name, details.branches);
+      unmerged.push(...details.unmerged);
+    }
+    const workBranch = branches?.development ?? branches?.production ?? null;
+    if (!workBranch) return [];
+    const result = await fetchCommitHistory(token, ref, workBranch, author.id, range);
+    if (result.truncated) truncated = true;
+    return result.commits;
+  });
+  return { commits: perRepo.flat(), byRepo, unmerged, truncated };
+}
+
+/** Branches checked for unmerged work per repository, most recently updated first. */
+const MAX_BRANCH_CANDIDATES = 8;
+
+interface BranchDetails {
+  branches: RepositoryBranches;
+  unmerged: RawUnmergedBranch[];
+}
+
+async function fetchBranches(
+  token: string,
+  ref: RepoRef,
+  author: { id: string; login: string },
+  range: Range,
+  names: BranchNames,
+): Promise<BranchDetails | null> {
+  type Node = {
+    name: string;
+    target: { committedDate?: string; author?: { user: { login: string } | null } | null } | null;
+    merged: { totalCount: number };
+    open: { totalCount: number };
+  };
+  type Branches = { repository: { defaultBranchRef: { name: string } | null; refs: { nodes: Node[] } | null } | null };
+  const data = await graphql<Branches>(token, Q.REPO_BRANCHES, { owner: ref.owner, name: ref.repo });
+  const repo = data.repository;
+  if (!repo) return null;
+  const nodes = repo.refs?.nodes ?? [];
+  const defaultBranch = repo.defaultBranchRef?.name ?? null;
+  const { production, development } = resolveBranches(
+    nodes.map((n) => n.name),
+    defaultBranch,
+    names,
+  );
+  if (!production) return null;
+  const base = development ?? production;
+
+  // Candidates: branches whose latest commit is this person's, from this year,
+  // that aren't a main line and never had a merged pull request (which also
+  // covers squash merges, where the original commits never reach the base).
+  const me = author.login.toLowerCase();
+  const candidates = nodes
+    .filter(
+      (n) =>
+        n.name !== production &&
+        n.name !== development &&
+        n.merged.totalCount === 0 &&
+        n.target?.author?.user?.login.toLowerCase() === me &&
+        !!n.target.committedDate &&
+        n.target.committedDate >= range.from &&
+        n.target.committedDate <= range.to,
+    )
+    .slice(0, MAX_BRANCH_CANDIDATES);
+
+  type Compare = { aheadBy: number; status: string } | null;
+  type Count = { target: { history?: { totalCount: number } } } | null;
+  type Counts = { repository: { production: Count; development: (Count & Record<string, Compare>) | null } | null };
+  const variables: Record<string, string> = {
+    owner: ref.owner,
+    name: ref.repo,
+    author: author.id,
+    since: range.from,
+    until: range.to,
+    production: `refs/heads/${production}`,
+    development: `refs/heads/${base}`,
+  };
+  candidates.forEach((c, i) => (variables[`b${i}`] = `refs/heads/${c.name}`));
+  const counts = await graphql<Counts>(token, Q.repoBranchCounts(candidates.length), variables);
+  const dev = counts.repository?.development ?? null;
+
+  const unmerged = candidates.flatMap((c, i): RawUnmergedBranch[] => {
+    const compare = (dev as Record<string, Compare> | null)?.[`c${i}`];
+    if (!compare || compare.aheadBy === 0 || compare.status === "BEHIND" || compare.status === "IDENTICAL") return [];
+    return [
+      {
+        repository: ref.name,
+        name: c.name,
+        lastCommitAt: c.target!.committedDate!,
+        aheadBy: compare.aheadBy,
+        hasOpenPullRequest: c.open.totalCount > 0,
+      },
+    ];
+  });
+
+  return {
+    branches: {
+      defaultBranch,
+      production,
+      development,
+      productionCommits: counts.repository?.production?.target.history?.totalCount ?? 0,
+      developmentCommits: development ? (dev?.target.history?.totalCount ?? 0) : null,
+    },
+    unmerged,
+  };
+}
+
+async function fetchCommitHistory(
+  token: string,
+  ref: RepoRef,
+  branch: string,
+  authorId: string,
+  range: Range,
+): Promise<{ commits: RawCommit[]; truncated: boolean }> {
+  type Node = { oid: string; authoredDate: string; messageHeadline: string; additions: number; deletions: number; url: string };
+  type Data = { repository: { ref: { target: { history?: Connection<Node> } } | null } | null };
+
+  const commits: RawCommit[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_COMMIT_PAGES_PER_REPO; page++) {
+    const data: Data = await graphql<Data>(token, Q.REPO_COMMITS, {
+      owner: ref.owner,
+      name: ref.repo,
+      branch: `refs/heads/${branch}`,
+      author: authorId,
+      since: range.from,
+      until: range.to,
+      after,
+    }).catch(() => ({ repository: null }));
+    const history = data.repository?.ref?.target.history;
+    if (!history) break;
+    for (const n of history.nodes) {
+      commits.push({
+        oid: n.oid,
+        authoredDate: n.authoredDate,
+        message: n.messageHeadline,
+        additions: n.additions,
+        deletions: n.deletions,
+        repository: ref.name,
+        url: n.url,
+      });
+    }
+    if (!history.pageInfo.hasNextPage) return { commits, truncated: false };
+    after = history.pageInfo.endCursor;
+  }
+  return { commits, truncated: after !== null };
+}
+
+async function fetchPullRequests(
+  token: string,
+  login: string,
+  org: string | null,
+  range: { fromDate: string; toDate: string },
+): Promise<{ items: RawPullRequest[]; truncated: boolean }> {
+  type Node = Omit<RawPullRequest, "repository"> & { repository: { nameWithOwner: string } };
+  const q = `is:pr author:${login} created:${range.fromDate}..${range.toDate}${org ? ` org:${org}` : ""}`;
+  const items: RawPullRequest[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_PR_PAGES; page++) {
+    // Non-PR search hits come back as empty objects.
+    const data: { search: Connection<Partial<Node>> } = await graphql(token, Q.PULL_REQUEST_SEARCH, { q, after });
+    for (const n of data.search.nodes) {
+      if (isPullRequest(n)) items.push({ ...n, repository: n.repository.nameWithOwner });
+    }
+    if (!data.search.pageInfo.hasNextPage) return { items, truncated: false };
+    after = data.search.pageInfo.endCursor;
+  }
+  return { items, truncated: true };
+}
+
+async function fetchReviews(
+  token: string,
+  scope: { login: string; orgId: string | null; from: string; to: string },
+): Promise<{ items: RawReview[]; truncated: boolean }> {
+  type Node = {
+    pullRequestReview: { state: ReviewState; submittedAt: string | null } | null;
+    pullRequest: { author: { login: string } | null; repository: { nameWithOwner: string } } | null;
+  };
+  type Data = { user: { contributionsCollection: { pullRequestReviewContributions: Connection<Node> } } | null };
+  const items: RawReview[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_REVIEW_PAGES; page++) {
+    const data: Data = await graphql<Data>(token, Q.USER_REVIEWS, { ...scope, after });
+    const connection = data.user?.contributionsCollection.pullRequestReviewContributions;
+    if (!connection) break;
+    for (const n of connection.nodes) {
+      if (!n.pullRequestReview || !n.pullRequest) continue;
+      items.push({
+        state: n.pullRequestReview.state,
+        submittedAt: n.pullRequestReview.submittedAt ?? "",
+        pullRequestAuthor: n.pullRequest.author?.login ?? null,
+        repository: n.pullRequest.repository.nameWithOwner,
+      });
+    }
+    if (!connection.pageInfo.hasNextPage) return { items, truncated: false };
+    after = connection.pageInfo.endCursor;
+  }
+  return { items, truncated: true };
+}
+
+function isPullRequest<T extends { number: number }>(node: Partial<T>): node is T {
+  return typeof node.number === "number";
+}
+
+function flattenCalendar(calendar: ContributionTotals["contributionCalendar"]): CalendarDay[] {
+  return calendar.weeks.flatMap((w) => w.contributionDays.map((d) => ({ date: d.date, count: d.contributionCount })));
+}

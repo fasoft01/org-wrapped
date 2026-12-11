@@ -1,36 +1,140 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div align="center">
 
-## Getting Started
+# Org Wrapped
 
-First, run the development server:
+**Your team's year in code, wrapped.**
+
+A self-hosted, open-source year-in-review for GitHub. Each person gets a story with its own soundtrack: commits, pull requests, reviews, their power hour, the late nights and the nickname they earned. Organizations also get a team dashboard.
+
+[Play the demo](#demo) · [Self-host it](#self-hosting) · [Privacy](#privacy-and-security) · [Contribute](CONTRIBUTING.md)
+
+Created by **Fasoft (Farai Matsika)**
+
+</div>
+
+---
+
+## What you get
+
+|                            |                                                                                                                                                |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Personal wraps**         | Anyone signs in with `read:user` only (no access to code) and gets their own story.                                                            |
+| **Team dashboard**         | Org owners get a sortable leaderboard (commits, merged PRs, reviews for others, active days, streaks), monthly activity and team awards.       |
+| **Reviews count**          | Approvals, change requests and comments on other people's PRs, so the reviewers who unblock everyone get credit.                               |
+| **After hours, honestly**  | Commit times are read in each author's own UTC offset, then compared with your working hours.                                                  |
+| **Projects & production**  | Every project someone worked on, with its dev and production branches detected, and how many of their commits are live in production.          |
+| **Unmerged work, flagged** | Branches with commits that never reached the main line, stale and abandoned pull requests, in the wrap and on the dashboard.                   |
+| **Nicknames**              | 20 evidence-based nicknames developers will actually put in their bio: Friday Deployer, LGTM Dispenser, Negative Lines Club, Straight to Prod… |
+| **An original soundtrack** | Five moods composed live with the Web Audio API. No samples, nothing to license.                                                               |
+| **Share cards**            | A 1080×1350 PNG for each wrap, plus a copy-as-text summary.                                                                                    |
+
+## Demo
+
+`/demo` plays a wrap built from made-up data. It needs no sign-in, so you can try it before deploying.
+
+## Self-hosting
+
+You need Node 20.9+ (or Docker) and a GitHub OAuth app.
+
+### 1. Create a GitHub OAuth app
+
+Go to **GitHub → Settings → Developer settings → OAuth Apps → New OAuth App** (or use your organization's settings so the app belongs to the org).
+
+- **Homepage URL:** your deployment URL, e.g. `https://wrapped.example.com`
+- **Authorization callback URL:** `https://wrapped.example.com/api/auth/callback`
+
+Copy the client ID and generate a client secret.
+
+> If your organization restricts third-party apps, an owner approves the app once under **Organization settings → Third-party access**.
+
+### 2. Configure
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local
+openssl rand -base64 32   # paste as SESSION_SECRET
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Variable                                        | Required          | What it does                                                                                                                                       |
+| ----------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`     | yes               | From the OAuth app.                                                                                                                                |
+| `SESSION_SECRET`                                | yes               | 32+ characters; encrypts the session cookie.                                                                                                       |
+| `APP_URL`                                       | yes in production | Public URL, must match the OAuth app.                                                                                                              |
+| `ALLOWED_ORGS`                                  | no                | Comma-separated orgs this deployment serves. Personal wraps always work.                                                                           |
+| `DASHBOARD_ACCESS`                              | no                | `admins` (default): only org owners see the dashboard and teammates' wraps. `members`: every member does.                                          |
+| `WORK_START_HOUR`, `WORK_END_HOUR`, `WORK_DAYS` | no                | Working hours for "after hours". Default 8–18, Monday to Friday.                                                                                   |
+| `PRODUCTION_BRANCHES`, `DEV_BRANCHES`           | no                | Branch names meaning production and development, in priority order. Defaults: `production,prod,main,master` and `dev,develop,development,staging`. |
+| `NEXT_PUBLIC_REPO_URL`                          | no                | Repo link on the landing page. Set at build time.                                                                                                  |
+| `GITHUB_TOKEN`                                  | dev only          | A personal access token to skip OAuth locally. Ignored in production.                                                                              |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 3. Run
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev        # http://localhost:3000
+```
 
-## Learn More
+**Docker**
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+docker build -t org-wrapped .
+docker run -p 3000:3000 --env-file .env.local org-wrapped
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Vercel:** import the repository, add the environment variables, deploy.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Privacy and security
 
-## Deploy on Vercel
+- **No database.** Results are cached in memory for 15 minutes per viewer, then dropped.
+- **Encrypted session.** The GitHub token is kept in an encrypted (A256GCM), `httpOnly`, `SameSite=Lax` cookie that expires after 8 hours.
+- **Read-only.** The token is only used for GraphQL reads.
+- **No tracking.** No analytics or third-party scripts. A strict Content-Security-Policy is set.
+- **Scopes.** Personal sign-in asks for `read:user`. Organization sign-in adds `read:org` and `repo`. GitHub has no read-only scope for private repositories, which is why self-hosting and open source matter here. See [SECURITY.md](SECURITY.md).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Who can see what
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+|                  | Own wrap        | Teammates' wraps              | Team dashboard                |
+| ---------------- | --------------- | ----------------------------- | ----------------------------- |
+| Personal sign-in | ✓ (public data) | –                             | –                             |
+| Org member       | ✓               | if `DASHBOARD_ACCESS=members` | if `DASHBOARD_ACCESS=members` |
+| Org owner        | ✓               | ✓                             | ✓                             |
+
+The app only shows what the signed-in viewer's own token can see on GitHub, so it can never reveal a private repo to someone without access to it.
+
+## How it works
+
+```
+src/
+├── app/                 routes: landing, /me, /org/[org], /org/[org]/[login], /demo, /api/*
+├── components/
+│   ├── landing/         public landing page
+│   ├── dashboard/       leaderboard
+│   └── wrap/            the story player, cards and visuals
+└── lib/
+    ├── wrap/            pure engine: RawActivity → Wrap (time, streaks, nicknames). Fully unit-tested.
+    ├── github/          GraphQL client, queries, fetchers (paged, capped, batched)
+    ├── music/           Web Audio sequencer and the five tracks, written as data
+    ├── auth/            OAuth, encrypted sessions
+    └── data.ts          access rules + caching, the only place pages get data from
+```
+
+The fetchers turn GitHub's API into a plain `RawActivity`; `computeWrap()` turns that into a `Wrap` without any I/O, so every stat is testable with fixtures.
+
+Commit timing reads `authoredDate` from each repository's history, which keeps the author's own timezone offset. For each of a person's 12 busiest repositories the app detects the production and development branches by name, counts the person's commits on each, and reads commit timing from the development branch, where work lands first. Branches whose latest commit is theirs, with no merged pull request and commits the development branch doesn't have, are reported as unmerged work. For very busy years the history is sampled (the 12 busiest repos, up to 500 commits each), and the wrap says so.
+
+## Development
+
+```bash
+npm run dev         # dev server
+npm test            # unit tests (vitest)
+npm run lint
+npm run typecheck
+npm run build
+```
+
+## Author
+
+Designed and built by **Fasoft (Farai Matsika)**. Issues and pull requests are welcome.
+
+## Licence
+
+[MIT](LICENSE) © 2026 Farai Matsika (Fasoft)

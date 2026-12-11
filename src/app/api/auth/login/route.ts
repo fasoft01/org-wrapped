@@ -1,0 +1,33 @@
+import { connection, NextResponse, type NextRequest } from "next/server";
+import { randomState } from "@/lib/auth/seal";
+import { setOAuthState } from "@/lib/auth/session";
+import { getConfig } from "@/lib/config";
+
+/**
+ * Two ways in:
+ *  - `?mode=personal` asks for read:user only. Enough for anyone's own wrap
+ *    from public activity; no access to code at all.
+ *  - the default also asks for read:org (organizations and members) and repo
+ *    (private repository history; GitHub OAuth apps have no read-only variant).
+ * The token is only ever used for GraphQL reads. See SECURITY.md.
+ */
+const SCOPES = {
+  personal: ["read:user"],
+  org: ["read:user", "read:org", "repo"],
+};
+
+export async function GET(request: NextRequest) {
+  await connection();
+  const config = getConfig();
+  const mode = request.nextUrl.searchParams.get("mode") === "personal" ? "personal" : "org";
+  const state = randomState();
+  await setOAuthState(state);
+
+  const origin = config.baseUrl ?? request.nextUrl.origin;
+  const authorize = new URL("https://github.com/login/oauth/authorize");
+  authorize.searchParams.set("client_id", config.githubClientId);
+  authorize.searchParams.set("redirect_uri", `${origin}/api/auth/callback`);
+  authorize.searchParams.set("scope", SCOPES[mode].join(" "));
+  authorize.searchParams.set("state", state);
+  return NextResponse.redirect(authorize);
+}
