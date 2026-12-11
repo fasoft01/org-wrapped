@@ -11,7 +11,8 @@ interface Rule {
   blurb(s: Stats): string;
 }
 
-const pct = (n: number) => `${Math.round(n * 100)}%`;
+/** Rounds, but never up to 100%: "100% of your commits" must be literally true. */
+const pct = (n: number) => `${n < 1 ? Math.min(99, Math.round(n * 100)) : 100}%`;
 const fmt = (n: number) => n.toLocaleString("en");
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 /** Linear ramp: 0 at `from`, 1 at `to`. */
@@ -207,6 +208,28 @@ export const RULES: Rule[] = [
     score: (s) => (s.calendar.activeMonths >= 10 ? 0.4 + ramp(s.calendar.activeDays, 150, 260) * 0.4 : 0),
     blurb: (s) =>
       `Active in ${s.calendar.activeMonths} months, ${fmt(s.calendar.activeDays)} days in total. Quietly reliable, loudly appreciated.`,
+  },
+
+  {
+    id: "star-magnet",
+    title: "Star Magnet",
+    mood: "hype",
+    score: (s) => ((s.recognition?.stars ?? 0) >= 50 ? 0.5 + ramp(s.recognition!.stars, 50, 2000) * 0.5 : 0),
+    blurb: (s) => {
+      const r = s.recognition!;
+      const fresh = r.starsThisYear?.count
+        ? `, ${r.starsThisYear.atLeast ? "at least " : ""}${fmt(r.starsThisYear.count)} of them this year`
+        : "";
+      return `${fmt(r.stars)} stars on your repos${fresh}. Strangers bookmark your code to use later. That's the dream.`;
+    },
+  },
+  {
+    id: "private-repo-ghost",
+    title: "Private Repo Ghost",
+    mood: "night",
+    score: (s) => (s.restricted >= 100 ? ramp(share(s.restricted, s.totals.contributions), 0.5, 0.95) * 0.85 : 0),
+    blurb: (s) =>
+      `${pct(share(s.restricted, s.totals.contributions))} of your ${fmt(s.totals.contributions)} contributions happened in private repos. The green squares are public; the work behind them is classified.`,
   },
 
   // ---- the gentle nudge (badges more than headlines) ------------------------

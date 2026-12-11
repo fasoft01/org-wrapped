@@ -89,6 +89,24 @@ export interface CalendarDay {
   count: number;
 }
 
+/** GitHub's own recognition programs, as flags on the user's profile. */
+export type GitHubBadge = "github-star" | "campus-expert" | "bounty-hunter" | "developer-program" | "sponsors";
+
+export interface RawRecognition {
+  followers: number;
+  sponsors: number;
+  /** Stars on the person's own public, non-fork repositories. */
+  stars: number;
+  /** Their most-starred repositories, most first. */
+  topRepositories: { name: string; url: string; stars: number }[];
+  /**
+   * Stars given during the wrap's year across their top repositories. Null when
+   * GitHub withholds star dates from this token.
+   */
+  starsThisYear: { count: number; atLeast: boolean } | null;
+  badges: GitHubBadge[];
+}
+
 export interface RawActivity {
   user: { login: string; name: string | null; avatarUrl: string };
   year: number;
@@ -109,6 +127,8 @@ export interface RawActivity {
   reviews: RawReview[];
   /** Branches this person last pushed to that hold commits never merged anywhere. */
   unmergedBranches?: RawUnmergedBranch[];
+  /** Stars, followers and GitHub programs. Missing when the lookup failed. */
+  recognition?: RawRecognition;
   /** True when the fetchers hit a page cap, so detail lists are a sample of the year. */
   truncated: boolean;
 }
@@ -144,7 +164,18 @@ export interface Wrap {
   year: number;
   organization: string | null;
   truncated: boolean;
+  /** Contributions in private repos the viewer's token can't read: GitHub shares only this count. */
   restricted: number;
+
+  /**
+   * The number the wrap leads with. Commits, unless most of the year happened in
+   * private repos the token can't read: then total contributions, which do
+   * include that private work (GitHub's calendar counts it, without details).
+   */
+  headline: { value: number; label: "commits" | "contributions"; includesPrivate: boolean };
+
+  /** Stars and GitHub programs worth celebrating; null when there is nothing to show. */
+  recognition: RawRecognition | null;
 
   totals: {
     commits: number;
@@ -186,6 +217,10 @@ export interface Wrap {
     months: number[];
     busiestMonth: number | null;
     activeMonths: number;
+    /** Contributions per ISO weekday from the calendar (private work included), index 0 = Monday. */
+    weekdays: number[];
+    peakWeekday: number | null;
+    weekendShare: number;
     days: CalendarDay[];
   };
 

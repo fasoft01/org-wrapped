@@ -7,7 +7,7 @@ import { AccessError, getViewer, getWrap } from "@/lib/data";
 import { DEMO_AVATAR_DATA_URL, demoActivity } from "@/lib/demo";
 import { GitHubError } from "@/lib/github/client";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
-import { computeWrap, type Wrap } from "@/lib/wrap";
+import { computeWrap, summaryStats, type Wrap } from "@/lib/wrap";
 
 /**
  * The shareable PNG for a wrap:
@@ -91,14 +91,7 @@ function avatarAt(url: string, size: number): string {
 
 /** Satori layout: flexbox only, inline styles only. */
 function Card({ wrap: w }: { wrap: Wrap }) {
-  const stats: [string, string][] = [
-    [w.totals.commits.toLocaleString("en"), "commits"],
-    [w.pullRequests.merged.toLocaleString("en"), "PRs merged"],
-    [w.reviews.forOthers.toLocaleString("en"), "reviews for others"],
-    [`${Math.round(w.time.afterHoursShare * 100)}%`, "after hours"],
-    [String(w.calendar.longestStreak?.days ?? 0), "day streak"],
-    [w.time.peakHour === null ? "–" : `${String(w.time.peakHour).padStart(2, "0")}:00`, "power hour"],
-  ];
+  const stats = summaryStats(w);
   return (
     <div
       style={{
@@ -135,7 +128,7 @@ function Card({ wrap: w }: { wrap: Wrap }) {
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", marginTop: "auto", rowGap: 48 }}>
-        {stats.map(([value, label]) => (
+        {stats.map(({ value, label }) => (
           <div key={label} style={{ display: "flex", flexDirection: "column", width: "33.33%" }}>
             <div style={{ ...DISPLAY, fontSize: 104, lineHeight: 1, letterSpacing: -1 }}>{value}</div>
             <div style={{ fontSize: 28, opacity: 0.9 }}>{label}</div>

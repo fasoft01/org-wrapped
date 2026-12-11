@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Soundtrack } from "@/lib/music/soundtrack";
 import { TRACKS } from "@/lib/music/tracks";
+import { summaryStats, type SummaryStat } from "@/lib/wrap/summary";
 import type { Wrap } from "@/lib/wrap/types";
 import { HoloTilt } from "../effects/holo-tilt";
 import { buildCards, PALETTES, shareText, type CardDef } from "./cards";
@@ -269,8 +270,8 @@ function Cover({ wrap, trackTitle, onStart }: { wrap: Wrap; trackTitle: string; 
         </p>
         {wrap.restricted > 0 && (
           <p role="note" className="rounded-[3cqw] bg-sun/15 px-[4cqw] py-[3cqw] text-center text-[3.4cqw] leading-snug text-sun">
-            {wrap.restricted.toLocaleString("en-US")} contributions are in private repositories this sign-in can&apos;t see, so they are
-            left out.
+            {wrap.restricted.toLocaleString("en-US")} of your contributions are in private repos. They count toward your totals and active
+            days; GitHub keeps their details private.
           </p>
         )}
       </div>
@@ -279,14 +280,7 @@ function Cover({ wrap, trackTitle, onStart }: { wrap: Wrap; trackTitle: string; 
 }
 
 function summaryCard(w: Wrap, imageHref: string): CardDef {
-  const stats: [string, string][] = [
-    [w.totals.commits.toLocaleString("en"), "commits"],
-    [w.pullRequests.merged.toLocaleString("en"), "PRs merged"],
-    [w.reviews.forOthers.toLocaleString("en"), "reviews for others"],
-    [`${Math.round(w.time.afterHoursShare * 100)}%`, "after hours"],
-    [String(w.calendar.longestStreak?.days ?? 0), "day streak"],
-    [w.calendar.activeDays.toLocaleString("en"), "active days"],
-  ];
+  const stats = summaryStats(w);
   return {
     id: "summary",
     label: "Summary",
@@ -296,7 +290,7 @@ function summaryCard(w: Wrap, imageHref: string): CardDef {
   };
 }
 
-function Summary({ w, stats, imageHref }: { w: Wrap; stats: [string, string][]; imageHref: string }) {
+function Summary({ w, stats, imageHref }: { w: Wrap; stats: SummaryStat[]; imageHref: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -326,7 +320,7 @@ function Summary({ w, stats, imageHref }: { w: Wrap; stats: [string, string][]; 
           </div>
           <div className="display mt-[4cqw] text-[13cqw] leading-[0.9] text-sun">{w.nickname.title}</div>
           <dl className="mt-[5cqw] grid grid-cols-3 gap-x-[3cqw] gap-y-[4cqw]">
-            {stats.map(([value, label]) => (
+            {stats.map(({ value, label }) => (
               <div key={label}>
                 <dt className="sr-only">{label}</dt>
                 <dd className="display tabular text-[9.5cqw] leading-none">{value}</dd>

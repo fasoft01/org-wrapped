@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { stripConventionalPrefix } from "@/lib/wrap/commits";
-import type { CommitKind, Mood, Wrap } from "@/lib/wrap/types";
+import type { CommitKind, GitHubBadge, Mood, Wrap } from "@/lib/wrap/types";
 import { SquareBurst } from "../effects/square-burst";
 import { TerminalBoot } from "../effects/terminal-boot";
 import { CountUp, HourClock, MonthBars, WeekBars, YearGrid } from "./visuals";
@@ -22,6 +22,14 @@ export const PALETTES = {
   paper: { bg: "#f6f2ea", fg: "#121110", accent: "#ff4a1c" },
   night: { bg: "#0c0b14", fg: "#f3eee6", accent: "#ff5c8a" },
 } satisfies Record<string, Palette>;
+
+const BADGE_LABELS: Record<GitHubBadge, string> = {
+  "github-star": "GitHub Star",
+  "campus-expert": "Campus Expert",
+  "bounty-hunter": "Security Bug Bounty Hunter",
+  "developer-program": "Developer Program Member",
+  sponsors: "Open to sponsors",
+};
 
 const MOOD_PALETTE: Record<Mood, Palette> = {
   night: PALETTES.night,
@@ -122,7 +130,9 @@ export function buildCards(w: Wrap): CardDef[] {
           lines={[
             `git wrap --year ${w.year}`,
             `reading ${w.projects.length} ${w.projects.length === 1 ? "project" : "projects"} for @${w.user.login}…`,
-            `${fmt(w.totals.commits)} commits · ${fmt(w.pullRequests.merged)} PRs merged`,
+            w.headline.includesPrivate
+              ? `${fmt(w.headline.value)} contributions · ${fmt(w.restricted)} private`
+              : `${fmt(w.totals.commits)} commits · ${fmt(w.pullRequests.merged)} PRs merged`,
             `✓ your year is wrapped`,
           ]}
         />
@@ -145,27 +155,50 @@ export function buildCards(w: Wrap): CardDef[] {
     ),
   });
 
-  add({
-    id: "commits",
-    label: "Commits",
-    palette: PALETTES.vermilion,
-    duration: 6500,
-    render: (active) => (
-      <Frame
-        kicker="You pushed"
-        foot={`+${fmt(w.totals.additions)} / −${fmt(w.totals.deletions)} lines across ${w.repositories.length} repositories.`}
-      >
-        <div className="display text-[30cqw] leading-[0.85]">
-          <CountUp value={w.totals.commits} active={active} />
-        </div>
-        <div className="display text-[11cqw] text-sun">commits</div>
-        <div className="mt-[6cqw] grid grid-cols-2 gap-[4cqw]">
-          <Mini value={<CountUp value={w.calendar.activeDays} active={active} />} label="days you showed up" />
-          <Mini value={<CountUp value={w.totals.contributions} active={active} />} label="contributions in total" />
-        </div>
-      </Frame>
-    ),
-  });
+  if (w.headline.includesPrivate) {
+    add({
+      id: "contributions",
+      label: "Contributions",
+      palette: PALETTES.vermilion,
+      duration: 6500,
+      render: (active) => (
+        <Frame
+          kicker="You made"
+          foot={`${fmt(w.restricted)} of them happened in private repos. GitHub counts them, but keeps the details private, so this wrap does too.`}
+        >
+          <div className="display text-[30cqw] leading-[0.85]">
+            <CountUp value={w.totals.contributions} active={active} />
+          </div>
+          <div className="display text-[11cqw] text-sun">contributions</div>
+          <div className="mt-[6cqw] grid grid-cols-2 gap-[4cqw]">
+            <Mini value={<CountUp value={w.calendar.activeDays} active={active} />} label="days you showed up" />
+            <Mini value={<CountUp value={w.restricted} active={active} />} label="in private repos" />
+          </div>
+        </Frame>
+      ),
+    });
+  } else
+    add({
+      id: "commits",
+      label: "Commits",
+      palette: PALETTES.vermilion,
+      duration: 6500,
+      render: (active) => (
+        <Frame
+          kicker="You pushed"
+          foot={`+${fmt(w.totals.additions)} / −${fmt(w.totals.deletions)} lines across ${w.repositories.length} repositories.`}
+        >
+          <div className="display text-[30cqw] leading-[0.85]">
+            <CountUp value={w.totals.commits} active={active} />
+          </div>
+          <div className="display text-[11cqw] text-sun">commits</div>
+          <div className="mt-[6cqw] grid grid-cols-2 gap-[4cqw]">
+            <Mini value={<CountUp value={w.calendar.activeDays} active={active} />} label="days you showed up" />
+            <Mini value={<CountUp value={w.totals.contributions} active={active} />} label="contributions in total" />
+          </div>
+        </Frame>
+      ),
+    });
 
   if (t.sampleSize >= 5 && t.peakHour !== null) {
     const peak = t.peakHour;
@@ -222,26 +255,34 @@ export function buildCards(w: Wrap): CardDef[] {
         </Frame>
       ),
     });
+  }
 
-    if (t.peakWeekday !== null) {
-      const day = WEEKDAYS[t.peakWeekday];
-      add({
-        id: "week",
-        label: "Your week",
-        palette: PALETTES.sun,
-        duration: 6000,
-        render: () => (
-          <Frame
-            kicker={<>{day}s were your thing</>}
-            foot={`${fmt(t.weekdays[t.peakWeekday!])} commits on ${day}s. ${t.weekendShare > 0.15 ? "Weekends too, apparently." : "Weekends stayed mostly quiet."}`}
-          >
-            <div className="h-[70cqw]">
-              <WeekBars weekdays={t.weekdays} peak={t.peakWeekday} accent={PALETTES.sun.accent} ink={PALETTES.sun.fg} />
-            </div>
-          </Frame>
-        ),
-      });
-    }
+  // Commit times give the truest week; without enough of them (private repos a
+  // personal sign-in can't read), the calendar still knows which days you worked.
+  const week =
+    t.sampleSize >= 5 && t.peakWeekday !== null
+      ? { days: t.weekdays, peak: t.peakWeekday, unit: "commits", weekendShare: t.weekendShare }
+      : w.totals.contributions >= 20 && w.calendar.peakWeekday !== null
+        ? { days: w.calendar.weekdays, peak: w.calendar.peakWeekday, unit: "contributions", weekendShare: w.calendar.weekendShare }
+        : null;
+  if (week) {
+    const day = WEEKDAYS[week.peak];
+    add({
+      id: "week",
+      label: "Your week",
+      palette: PALETTES.sun,
+      duration: 6000,
+      render: () => (
+        <Frame
+          kicker={<>{day}s were your thing</>}
+          foot={`${fmt(week.days[week.peak])} ${week.unit} on ${day}s. ${week.weekendShare > 0.15 ? "Weekends too, apparently." : "Weekends stayed mostly quiet."}`}
+        >
+          <div className="h-[70cqw]">
+            <WeekBars weekdays={week.days} peak={week.peak} accent={PALETTES.sun.accent} ink={PALETTES.sun.fg} />
+          </div>
+        </Frame>
+      ),
+    });
   }
 
   if (w.calendar.activeDays > 0) {
@@ -593,6 +634,65 @@ export function buildCards(w: Wrap): CardDef[] {
     });
   }
 
+  const r = w.recognition;
+  if (r) {
+    const fresh = r.starsThisYear?.count
+      ? `${r.starsThisYear.atLeast ? "At least " : ""}${fmt(r.starsThisYear.count)} of them landed in ${w.year}.`
+      : null;
+    const people = [
+      r.followers > 0 && `${fmt(r.followers)} ${r.followers === 1 ? "follower" : "followers"}`,
+      r.sponsors > 0 && `${fmt(r.sponsors)} ${r.sponsors === 1 ? "sponsor" : "sponsors"}`,
+    ].filter(Boolean);
+    add({
+      id: "stars",
+      label: "Stars",
+      palette: PALETTES.sun,
+      duration: 7000,
+      render: (active) => (
+        <Frame
+          kicker={r.stars > 0 ? "Your code earned" : "GitHub noticed you"}
+          foot={[fresh, people.length ? `${people.join(" and ")} keep up with your work.` : null].filter(Boolean).join(" ") || undefined}
+        >
+          {r.stars > 0 && (
+            <div className="flex items-baseline gap-[3cqw]">
+              <span aria-hidden="true" className="display text-[20cqw] leading-none text-vermilion">
+                ★
+              </span>
+              <span className="display text-[26cqw] leading-[0.85]">
+                <CountUp value={r.stars} active={active} />
+              </span>
+            </div>
+          )}
+          {r.stars > 0 && <div className="display text-[9cqw]">{r.stars === 1 ? "star" : "stars"}</div>}
+          {r.topRepositories.some((repo) => repo.stars > 0) && (
+            <ul className="mt-[6cqw] space-y-[2.4cqw]">
+              {r.topRepositories
+                .filter((repo) => repo.stars > 0)
+                .map((repo) => (
+                  <li
+                    key={repo.name}
+                    className="flex items-center justify-between gap-[3cqw] rounded-[2.4cqw] bg-ink/10 px-[4cqw] py-[2.6cqw]"
+                  >
+                    <span className="truncate text-[4.2cqw] font-semibold">{repo.name.split("/")[1]}</span>
+                    <span className="display shrink-0 text-[5.4cqw]">★ {fmt(repo.stars)}</span>
+                  </li>
+                ))}
+            </ul>
+          )}
+          {r.badges.length > 0 && (
+            <div className="mt-[5cqw] flex flex-wrap gap-[2cqw]">
+              {r.badges.map((b) => (
+                <span key={b} className="rounded-full bg-ink px-[3.6cqw] py-[1.6cqw] text-[3.6cqw] font-semibold text-sun">
+                  {BADGE_LABELS[b]}
+                </span>
+              ))}
+            </div>
+          )}
+        </Frame>
+      ),
+    });
+  }
+
   const nickPalette = MOOD_PALETTE[w.nickname.mood];
   add({
     id: "nickname",
@@ -654,8 +754,9 @@ function BranchChip({ name, live = false }: { name: string; live?: boolean }) {
 /** Plain-text summary for the Copy button. */
 export function shareText(w: Wrap): string {
   const parts = [
-    `My ${w.year} in code${w.organization ? ` at ${w.organization}` : ""}: ${fmt(w.totals.commits)} commits`,
-    `${fmt(w.pullRequests.merged)} PRs merged`,
+    `My ${w.year} in code${w.organization ? ` at ${w.organization}` : ""}: ${fmt(w.headline.value)} ${w.headline.label}`,
+    w.pullRequests.merged ? `${fmt(w.pullRequests.merged)} PRs merged` : null,
+    w.calendar.activeDays ? `${fmt(w.calendar.activeDays)} active days` : null,
     w.reviews.forOthers ? `${fmt(w.reviews.forOthers)} reviews for teammates` : null,
     w.shipping?.productionCommits ? `${fmt(w.shipping.productionCommits)} commits live in production` : null,
     w.calendar.longestStreak ? `a ${w.calendar.longestStreak.days}-day streak` : null,

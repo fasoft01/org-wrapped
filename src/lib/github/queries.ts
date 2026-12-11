@@ -91,6 +91,39 @@ export const USER_SUMMARY = /* GraphQL */ `
   }
 `;
 
+const OWN_PUBLIC_REPOS = `ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC, orderBy: { field: STARGAZERS, direction: DESC }`;
+
+/** Stars, followers and GitHub program flags. Sums stars over the 100 most-starred repos, which is all of them for almost everyone. */
+export const USER_RECOGNITION = /* GraphQL */ `
+  query UserRecognition($login: String!) {
+    user(login: $login) {
+      followers { totalCount }
+      sponsors { totalCount }
+      isGitHubStar
+      isCampusExpert
+      isBountyHunter
+      isDeveloperProgramMember
+      hasSponsorsListing
+      repositories(first: 100, ${OWN_PUBLIC_REPOS}) {
+        nodes { nameWithOwner url stargazerCount }
+      }
+    }
+  }
+`;
+
+/** Recent star dates on the most-starred repos. Some tokens may not read these: callers treat null nodes as unknown. */
+export const USER_RECENT_STARS = /* GraphQL */ `
+  query UserRecentStars($login: String!) {
+    user(login: $login) {
+      repositories(first: 5, ${OWN_PUBLIC_REPOS}) {
+        nodes {
+          stargazers(first: 100, orderBy: { field: STARRED_AT, direction: DESC }) { edges { starredAt } }
+        }
+      }
+    }
+  }
+`;
+
 export const USER_REVIEWS = /* GraphQL */ `
   query UserReviews($login: String!, $orgId: ID, $from: DateTime!, $to: DateTime!, $after: String) {
     user(login: $login) {

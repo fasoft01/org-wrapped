@@ -42,22 +42,26 @@ export function computeWrap(raw: RawActivity, options: { schedule?: WorkSchedule
   const additions = raw.commits.reduce((sum, c) => sum + c.additions, 0);
   const deletions = raw.commits.reduce((sum, c) => sum + c.deletions, 0);
 
+  const totals: Wrap["totals"] = {
+    commits: Math.max(raw.totals.commits, raw.commits.length),
+    pullRequests: Math.max(raw.totals.pullRequests, pullRequests.opened),
+    mergedPullRequests: pullRequests.merged,
+    reviews: Math.max(raw.totals.reviews, reviews.given),
+    issues: raw.totals.issues,
+    contributions: raw.calendar.reduce((sum, d) => sum + d.count, 0),
+    additions,
+    deletions,
+  };
+
   const stats: Omit<Wrap, "nickname" | "badges"> = {
     user: raw.user,
     year: raw.year,
     organization: raw.organization,
     truncated: raw.truncated,
     restricted: raw.totals.restricted,
-    totals: {
-      commits: Math.max(raw.totals.commits, raw.commits.length),
-      pullRequests: Math.max(raw.totals.pullRequests, pullRequests.opened),
-      mergedPullRequests: pullRequests.merged,
-      reviews: Math.max(raw.totals.reviews, reviews.given),
-      issues: raw.totals.issues,
-      contributions: raw.calendar.reduce((sum, d) => sum + d.count, 0),
-      additions,
-      deletions,
-    },
+    headline: headlineStat(totals, raw.totals.restricted),
+    recognition: worthCelebrating(raw.recognition),
+    totals,
     time,
     calendar,
     pullRequests,
@@ -120,6 +124,24 @@ function timeOfDay(commits: RawCommit[], schedule: WorkSchedule): Wrap["time"] {
   };
 }
 
+/**
+ * Personal sign-ins can't read private repos, so for many people most of the
+ * year is a bare count. Lead with the number that includes it rather than
+ * show someone a fraction of their work.
+ */
+export function headlineStat(totals: Wrap["totals"], restricted: number): Wrap["headline"] {
+  if (restricted > totals.commits && totals.contributions > totals.commits) {
+    return { value: totals.contributions, label: "contributions", includesPrivate: true };
+  }
+  return { value: totals.commits, label: "commits", includesPrivate: false };
+}
+
+/** Only bring up stars and followers when there's something to cheer: a zero is not a moment. */
+function worthCelebrating(r: RawActivity["recognition"]): Wrap["recognition"] {
+  if (!r) return null;
+  return r.stars > 0 || r.badges.length > 0 || r.sponsors > 0 || r.followers >= 10 ? r : null;
+}
+
 function calendarStats(days: CalendarDay[], today?: string): Wrap["calendar"] {
   const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date));
   const active = sorted.filter((d) => d.count > 0);
@@ -147,6 +169,11 @@ function calendarStats(days: CalendarDay[], today?: string): Wrap["calendar"] {
 
   const busiestDay = active.reduce<CalendarDay | null>((best, d) => (!best || d.count > best.count ? d : best), null);
 
+  // Calendar dates are plain days, so the weekday needs no timezone.
+  const weekdays = new Array<number>(7).fill(0);
+  for (const d of sorted) weekdays[(new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7] += d.count;
+  const contributions = weekdays.reduce((sum, n) => sum + n, 0);
+
   return {
     activeDays: active.length,
     longestStreak: longest,
@@ -155,6 +182,9 @@ function calendarStats(days: CalendarDay[], today?: string): Wrap["calendar"] {
     months,
     busiestMonth: indexOfMax(months),
     activeMonths: months.filter((m) => m > 0).length,
+    weekdays,
+    peakWeekday: indexOfMax(weekdays),
+    weekendShare: contributions > 0 ? (weekdays[5] + weekdays[6]) / contributions : 0,
     days: sorted,
   };
 }

@@ -16,17 +16,19 @@ Created by **Fasoft (Farai Matsika)**
 
 ## What you get
 
-|                            |                                                                                                                                                |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Personal wraps**         | Anyone signs in with `read:user` only (no access to code) and gets their own story.                                                            |
-| **Team dashboard**         | Org owners get a sortable leaderboard (commits, merged PRs, reviews for others, active days, streaks), monthly activity and team awards.       |
-| **Reviews count**          | Approvals, change requests and comments on other people's PRs, so the reviewers who unblock everyone get credit.                               |
-| **After hours, honestly**  | Commit times are read in each author's own UTC offset, then compared with your working hours.                                                  |
-| **Projects & production**  | Every project someone worked on, with its dev and production branches detected, and how many of their commits are live in production.          |
-| **Unmerged work, flagged** | Branches with commits that never reached the main line, stale and abandoned pull requests, in the wrap and on the dashboard.                   |
-| **Nicknames**              | 20 evidence-based nicknames developers will actually put in their bio: Friday Deployer, LGTM Dispenser, Negative Lines Club, Straight to Prod… |
-| **An original soundtrack** | Five moods composed live with the Web Audio API. No samples, nothing to license.                                                               |
-| **Share cards**            | A 1080×1350 PNG for each wrap, plus a copy-as-text summary.                                                                                    |
+|                               |                                                                                                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Personal wraps**            | Anyone signs in with `read:user` only (no access to code) and gets their own story.                                                                        |
+| **Team dashboard**            | Org owners get a sortable leaderboard (commits, merged PRs, reviews for others, active days, streaks), monthly activity and team awards.                   |
+| **Reviews count**             | Approvals, change requests and comments on other people's PRs, so the reviewers who unblock everyone get credit.                                           |
+| **After hours, honestly**     | Commit times are read in each author's own UTC offset, then compared with your working hours.                                                              |
+| **Projects & production**     | Every project someone worked on, with its dev and production branches detected, and how many of their commits are live in production.                      |
+| **Unmerged work, flagged**    | Branches with commits that never reached the main line, stale and abandoned pull requests, in the wrap and on the dashboard.                               |
+| **Private work still counts** | Contributions in private repos the sign-in can't read are counted from GitHub's calendar, so the wrap leads with the full total, not just visible commits. |
+| **Stars and badges**          | Stars on your repositories, your most-starred projects, followers, sponsors and GitHub programs such as GitHub Stars, celebrated on their own card.        |
+| **Nicknames**                 | 20 evidence-based nicknames developers will actually put in their bio: Friday Deployer, LGTM Dispenser, Negative Lines Club, Straight to Prod…             |
+| **An original soundtrack**    | Five moods composed live with the Web Audio API. No samples, nothing to license.                                                                           |
+| **Share cards**               | A 1080×1350 PNG for each wrap, plus a copy-as-text summary.                                                                                                |
 
 ## Demo
 
@@ -120,6 +122,8 @@ src/
 The fetchers turn GitHub's API into a plain `RawActivity`; `computeWrap()` turns that into a `Wrap` without any I/O, so every stat is testable with fixtures.
 
 Commit timing reads `authoredDate` from each repository's history, which keeps the author's own timezone offset. For each of a person's 12 busiest repositories the app detects the production and development branches by name, counts the person's commits on each, and reads commit timing from the development branch, where work lands first. Branches whose latest commit is theirs, with no merged pull request and commits the development branch doesn't have, are reported as unmerged work. For very busy years the history is sampled (the 12 busiest repos, up to 500 commits each), and the wrap says so.
+
+GitHub never shows a token the details of private repositories it can't read; it shares only a count. Personal wraps ask for the public profile alone, so for many people most of the year is that count. The wrap leads with total contributions whenever private work outweighs visible commits, builds the calendar, streak and weekly rhythm from GitHub's contribution calendar (which includes private work), and never inflates commits, hours or pull requests it can't see. GitHub's profile achievements (such as Pull Shark) are not available through its API, so the wrap celebrates stars and GitHub's programs instead.
 
 ## Development
 

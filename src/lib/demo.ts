@@ -168,6 +168,18 @@ export function demoActivity(year: number): RawActivity {
     pullRequests,
     reviews,
     unmergedBranches,
+    recognition: {
+      followers: 312,
+      sponsors: 4,
+      stars: 1284,
+      topRepositories: [
+        { name: "demo-dev/tiny-cron", url: "https://github.com", stars: 902 },
+        { name: "demo-dev/dotfiles", url: "https://github.com", stars: 251 },
+        { name: "demo-dev/env-guard", url: "https://github.com", stars: 131 },
+      ],
+      starsThisYear: { count: 418, atLeast: false },
+      badges: ["developer-program", "sponsors"],
+    },
     truncated: false,
   };
 }

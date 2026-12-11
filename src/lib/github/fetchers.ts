@@ -2,9 +2,11 @@ import "server-only";
 import { DEFAULT_BRANCH_NAMES, resolveBranches, type BranchNames } from "../wrap/branches";
 import type {
   CalendarDay,
+  GitHubBadge,
   RawActivity,
   RawCommit,
   RawPullRequest,
+  RawRecognition,
   RawRepositoryContribution,
   RawReview,
   RawUnmergedBranch,
@@ -172,6 +174,68 @@ function calendarSummary(days: CalendarDay[]): Pick<TeamMemberStats, "activeDays
   return { activeDays, longestStreak, months };
 }
 
+// ----------------------------------------------------------- recognition
+
+interface RecognitionResult {
+  user: {
+    followers: { totalCount: number };
+    sponsors: { totalCount: number };
+    isGitHubStar: boolean;
+    isCampusExpert: boolean;
+    isBountyHunter: boolean;
+    isDeveloperProgramMember: boolean;
+    hasSponsorsListing: boolean;
+    repositories: { nodes: ({ nameWithOwner: string; url: string; stargazerCount: number } | null)[] };
+  } | null;
+}
+
+interface RecentStarsResult {
+  user: { repositories: { nodes: ({ stargazers: { edges: { starredAt: string }[] } } | null)[] } } | null;
+}
+
+const STAR_PAGE = 100;
+
+export async function fetchRecognition(token: string, login: string, year: number): Promise<RawRecognition | undefined> {
+  const [data, recent] = await Promise.all([
+    graphql<RecognitionResult>(token, Q.USER_RECOGNITION, { login }),
+    graphql<RecentStarsResult>(token, Q.USER_RECENT_STARS, { login }).catch(() => null),
+  ]);
+  const u = data.user;
+  if (!u) return undefined;
+
+  const repos = u.repositories.nodes.filter((r): r is NonNullable<typeof r> => r !== null);
+  const badges: GitHubBadge[] = [];
+  if (u.isGitHubStar) badges.push("github-star");
+  if (u.isCampusExpert) badges.push("campus-expert");
+  if (u.isBountyHunter) badges.push("bounty-hunter");
+  if (u.isDeveloperProgramMember) badges.push("developer-program");
+  if (u.hasSponsorsListing) badges.push("sponsors");
+
+  return {
+    followers: u.followers.totalCount,
+    sponsors: u.sponsors.totalCount,
+    stars: repos.reduce((sum, r) => sum + r.stargazerCount, 0),
+    topRepositories: repos.slice(0, 3).map((r) => ({ name: r.nameWithOwner, url: r.url, stars: r.stargazerCount })),
+    starsThisYear: countStarsInYear(recent, year),
+    badges,
+  };
+}
+
+/** Stars dated in `year`; `atLeast` when a full page was all this year, so there are more we didn't read. */
+function countStarsInYear(recent: RecentStarsResult | null, year: number): RawRecognition["starsThisYear"] {
+  const nodes = recent?.user?.repositories.nodes;
+  if (!nodes || nodes.some((n) => n === null)) return null;
+  const prefix = String(year);
+  let count = 0;
+  let atLeast = false;
+  for (const node of nodes) {
+    const inYear = node!.stargazers.edges.filter((e) => e.starredAt.startsWith(prefix)).length;
+    count += inYear;
+    if (inYear === STAR_PAGE) atLeast = true;
+  }
+  return { count, atLeast };
+}
+
 // -------------------------------------------------------------- activity
 
 interface UserSummary {
@@ -229,10 +293,12 @@ export async function fetchActivity(
     .slice(0, MAX_REPOS_FOR_COMMITS)
     .map((r) => ({ owner: r.repository.owner.login, repo: r.repository.name, name: r.repository.nameWithOwner }));
 
-  const [repoDetails, pullRequests, reviewResult] = await Promise.all([
+  const [repoDetails, pullRequests, reviewResult, recognition] = await Promise.all([
     fetchRepositoryDetails(token, { id: user.id, login: user.login }, commitSources, range, branchNames),
     fetchPullRequests(token, login, org?.login ?? null, range),
     fetchReviews(token, scope),
+    // A celebration, not a requirement: a failed lookup must not cost anyone their wrap.
+    fetchRecognition(token, login, year).catch(() => undefined),
   ]);
 
   for (const repo of repositories) {
@@ -255,6 +321,7 @@ export async function fetchActivity(
     repositories,
     commits: repoDetails.commits,
     unmergedBranches: repoDetails.unmerged,
+    recognition,
     pullRequests: pullRequests.items,
     reviews: reviewResult.items,
     truncated: repoDetails.truncated || pullRequests.truncated || reviewResult.truncated || repositories.length > MAX_REPOS_FOR_COMMITS,

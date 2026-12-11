@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyCommit, stripConventionalPrefix } from "./commits";
 import { computeWrap } from "./compute";
+import { summaryStats } from "./summary";
 import { activity, commitAt } from "./fixtures";
 import { isAfterHours, isoWeekday, parseLocalMoment } from "./time";
 import { DEFAULT_SCHEDULE, type CalendarDay } from "./types";
@@ -280,5 +281,76 @@ describe("unmerged work", () => {
 
   it("is empty when everything landed", () => {
     expect(computeWrap(activity()).unmerged).toMatchObject({ openPullRequests: 0, branches: [], branchCommits: 0, oldestOpen: null });
+  });
+});
+
+describe("private work a token can't read", () => {
+  // A personal sign-in: two visible commits, the rest of the year a bare count.
+  const days: CalendarDay[] = Array.from({ length: 28 }, (_, i) => ({
+    date: `2026-03-${String(i + 1).padStart(2, "0")}`,
+    count: i % 7 === 3 ? 40 : 5, // 2026-03-04, 11, 18, 25: Wednesdays are the big days
+  }));
+  const raw = activity({
+    organization: null,
+    totals: { commits: 2, pullRequests: 0, reviews: 0, issues: 0, restricted: 400 },
+    calendar: days,
+    commits: [commitAt("2026-03-04T10:00"), commitAt("2026-03-05T11:00")],
+  });
+
+  it("leads with contributions, which include the private work", () => {
+    const w = computeWrap(raw);
+    expect(w.headline).toEqual({ value: w.totals.contributions, label: "contributions", includesPrivate: true });
+    expect(w.totals.commits).toBe(2); // never inflated: GitHub doesn't say which private contributions were commits
+  });
+
+  it("keeps leading with commits when they are most of the year", () => {
+    const w = computeWrap(activity({ totals: { commits: 500, pullRequests: 0, reviews: 0, issues: 0, restricted: 20 }, calendar: days }));
+    expect(w.headline).toMatchObject({ label: "commits", value: 500, includesPrivate: false });
+  });
+
+  it("finds the weekly rhythm from the calendar", () => {
+    const w = computeWrap(raw);
+    expect(w.calendar.peakWeekday).toBe(2); // Wednesday
+    expect(w.calendar.weekdays.reduce((a, b) => a + b, 0)).toBe(w.totals.contributions);
+  });
+
+  it("fills the summary with known stats, not zeros", () => {
+    const labels = summaryStats(computeWrap(raw)).map((s) => s.label);
+    expect(labels[0]).toBe("contributions");
+    expect(labels).not.toContain("after hours");
+    expect(labels).not.toContain("PRs merged");
+    expect(labels).toContain("in private repos");
+  });
+
+  it("names the habit", () => {
+    expect(computeWrap(raw).nickname.id).toBe("private-repo-ghost");
+  });
+});
+
+describe("recognition", () => {
+  const recognition = (overrides = {}) => ({
+    followers: 0,
+    sponsors: 0,
+    stars: 0,
+    topRepositories: [],
+    starsThisYear: null,
+    badges: [],
+    ...overrides,
+  });
+
+  it("stays quiet when there is nothing to celebrate", () => {
+    expect(computeWrap(activity({ recognition: recognition({ followers: 3 }) })).recognition).toBeNull();
+    expect(computeWrap(activity()).recognition).toBeNull();
+  });
+
+  it("celebrates stars and GitHub programs", () => {
+    expect(computeWrap(activity({ recognition: recognition({ stars: 1 }) })).recognition?.stars).toBe(1);
+    expect(computeWrap(activity({ recognition: recognition({ badges: ["github-star"] }) })).recognition?.badges).toEqual(["github-star"]);
+  });
+
+  it("puts earned stars in the summary and can award Star Magnet", () => {
+    const w = computeWrap(activity({ recognition: recognition({ stars: 3000 }) }));
+    expect(summaryStats(w).map((s) => s.label)).toContain("stars earned");
+    expect(w.nickname.id).toBe("star-magnet");
   });
 });
