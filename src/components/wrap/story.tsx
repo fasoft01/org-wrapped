@@ -15,12 +15,14 @@ interface Props {
   backHref: string;
   /** Route that renders the shareable PNG for this wrap; without it, the summary offers text only. */
   imageHref?: string;
+  /** Shown on the cover of a username lookup, which only sees public activity. */
+  publicNote?: string;
 }
 
 const HOLD_TO_PAUSE_MS = 220;
 
 /** A person's wrap: their cards, a summary, and a soundtrack picked by their nickname. */
-export function WrapStory({ wrap, backHref, imageHref }: Props) {
+export function WrapStory({ wrap, backHref, imageHref, publicNote }: Props) {
   const cards = useMemo<CardDef[]>(() => [...buildCards(wrap), summaryCard(wrap, imageHref)], [wrap, imageHref]);
   const restricted = wrap.restricted;
   return (
@@ -33,7 +35,7 @@ export function WrapStory({ wrap, backHref, imageHref }: Props) {
         note:
           restricted > 0
             ? `${restricted.toLocaleString("en-US")} of your contributions are in private repos. They count toward your totals and active days; GitHub keeps their details private.`
-            : undefined,
+            : publicNote,
       }}
       mood={wrap.nickname.mood}
       backHref={backHref}

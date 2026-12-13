@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { UsernameForm } from "./username-form";
 import type { ReactNode } from "react";
 import { AUTHOR, DEPLOY_VERCEL_URL, REPO_URL } from "@/lib/site";
 import { RULES } from "@/lib/wrap";
@@ -126,6 +127,7 @@ function Hero({ error }: { error?: string }) {
               Play the demo
             </Link>
           </div>
+          <UsernameForm />
           <p className="mt-4 text-sm text-[var(--muted)]">
             Personal wraps only ask GitHub for your public profile, with no access to code. Running a team?{" "}
             <a href="/api/auth/login" className="font-semibold text-[var(--fg)] underline underline-offset-4">

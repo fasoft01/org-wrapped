@@ -209,6 +209,9 @@ const key = (a: ProjectAuthor) => (a.login ? a.login.toLowerCase() : `~${a.name.
 // ------------------------------------------------------------- dashboard
 
 export interface ProjectMemberStats {
+  /** Set on rows shown without team access (see privacy.ts). */
+  anonymous?: boolean;
+  isViewer?: boolean;
   login: string;
   name: string | null;
   avatarUrl: string;
@@ -490,7 +493,7 @@ export function personalProjectActivity(activity: ProjectActivity, login: string
 
 /** Plain-text summary for the project wrap's copy button. */
 export function projectShareText(project: ProjectGroup, year: number, stats: ProjectStats): string {
-  const top = stats.members[0];
+  const top = stats.members.find((m) => !m.anonymous && m === stats.members[0]);
   return [
     `${project.name} in ${year}: ${stats.totals.commits.toLocaleString("en")} commits`,
     `${stats.totals.mergedPullRequests.toLocaleString("en")} PRs merged`,

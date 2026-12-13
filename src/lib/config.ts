@@ -21,6 +21,11 @@ export interface AppConfig {
   branches: BranchNames;
   /** Development-only shortcut: act as this token without signing in. */
   devToken: string | null;
+  /**
+   * Token for public username lookups (no sign-in). Must be a classic token with
+   * no scopes, so it can only ever read public data; checked before first use.
+   */
+  publicToken: string | null;
 }
 
 export class ConfigError extends Error {}
@@ -64,6 +69,7 @@ export function getConfig(): AppConfig {
       development: list(env.DEV_BRANCHES) ?? DEFAULT_BRANCH_NAMES.development,
     },
     devToken,
+    publicToken: env.GITHUB_PUBLIC_TOKEN?.trim() || null,
   };
   return cached;
 }

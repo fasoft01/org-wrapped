@@ -56,17 +56,18 @@ cp .env.example .env.local
 openssl rand -base64 32   # paste as SESSION_SECRET
 ```
 
-| Variable                                        | Required          | What it does                                                                                                                                       |
-| ----------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`     | yes               | From the OAuth app.                                                                                                                                |
-| `SESSION_SECRET`                                | yes               | 32+ characters; encrypts the session cookie.                                                                                                       |
-| `APP_URL`                                       | yes in production | Public URL, must match the OAuth app.                                                                                                              |
-| `ALLOWED_ORGS`                                  | no                | Comma-separated orgs this deployment serves. Personal wraps always work.                                                                           |
-| `DASHBOARD_ACCESS`                              | no                | `admins` (default): only org owners see the dashboard and teammates' wraps. `members`: every member does.                                          |
-| `WORK_START_HOUR`, `WORK_END_HOUR`, `WORK_DAYS` | no                | Working hours for "after hours". Default 8–18, Monday to Friday.                                                                                   |
-| `PRODUCTION_BRANCHES`, `DEV_BRANCHES`           | no                | Branch names meaning production and development, in priority order. Defaults: `production,prod,main,master` and `dev,develop,development,staging`. |
-| `NEXT_PUBLIC_REPO_URL`                          | no                | Repo link on the landing page. Set at build time.                                                                                                  |
-| `GITHUB_TOKEN`                                  | dev only          | A personal access token to skip OAuth locally. Ignored in production.                                                                              |
+| Variable                                        | Required          | What it does                                                                                                                                                                                                                       |
+| ----------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`     | yes               | From the OAuth app.                                                                                                                                                                                                                |
+| `SESSION_SECRET`                                | yes               | 32+ characters; encrypts the session cookie.                                                                                                                                                                                       |
+| `APP_URL`                                       | yes in production | Public URL, must match the OAuth app.                                                                                                                                                                                              |
+| `ALLOWED_ORGS`                                  | no                | Comma-separated orgs this deployment serves. Personal wraps always work.                                                                                                                                                           |
+| `DASHBOARD_ACCESS`                              | no                | `admins` (default): only org owners see the dashboard and teammates' wraps. `members`: every member does.                                                                                                                          |
+| `WORK_START_HOUR`, `WORK_END_HOUR`, `WORK_DAYS` | no                | Working hours for "after hours". Default 8–18, Monday to Friday.                                                                                                                                                                   |
+| `PRODUCTION_BRANCHES`, `DEV_BRANCHES`           | no                | Branch names meaning production and development, in priority order. Defaults: `production,prod,main,master` and `dev,develop,development,staging`.                                                                                 |
+| `NEXT_PUBLIC_REPO_URL`                          | no                | Repo link on the landing page. Set at build time.                                                                                                                                                                                  |
+| `GITHUB_PUBLIC_TOKEN`                           | no                | Turns on username lookups (`/u/<username>`, no sign-in). Must be a classic token with **no scopes**, so it only reads public data; the app checks this and refuses anything else. Lookups are rate limited and cached for an hour. |
+| `GITHUB_TOKEN`                                  | dev only          | A personal access token to skip OAuth locally. Ignored in production.                                                                                                                                                              |
 
 ### 3. Run
 
@@ -96,11 +97,14 @@ docker run -p 3000:3000 --env-file .env.local org-wrapped
 
 ### Who can see what
 
-|                  | Own wrap        | Teammates' wraps              | Team dashboard                |
-| ---------------- | --------------- | ----------------------------- | ----------------------------- |
-| Personal sign-in | ✓ (public data) | –                             | –                             |
-| Org member       | ✓               | if `DASHBOARD_ACCESS=members` | if `DASHBOARD_ACCESS=members` |
-| Org owner        | ✓               | ✓                             | ✓                             |
+|                  | Own wrap        | Teammates' wraps              | Team and project leaderboards                              |
+| ---------------- | --------------- | ----------------------------- | ---------------------------------------------------------- |
+| Username lookup  | ✓ (public data) | –                             | –                                                          |
+| Personal sign-in | ✓ (public data) | –                             | –                                                          |
+| Org member       | ✓               | if `DASHBOARD_ACCESS=members` | ✓ own row named, others anonymous (all named if `members`) |
+| Org owner        | ✓               | ✓                             | ✓ with names                                               |
+
+Anonymous rows are masked on the server: other people's names, logins, avatars and emails never reach a member's browser, only their numbers. Ranking against the team is meant to motivate, not to expose.
 
 The app only shows what the signed-in viewer's own token can see on GitHub, so it can never reveal a private repo to someone without access to it.
 

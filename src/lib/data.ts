@@ -1,6 +1,7 @@
 import "server-only";
 import type { Session } from "./auth/session";
-import { cached } from "./cache";
+import { cached, isCached } from "./cache";
+import { allow } from "./rate-limit";
 import { getConfig } from "./config";
 import {
   fetchActivity,
@@ -13,6 +14,7 @@ import {
   type TeamMemberStats,
   type Viewer,
 } from "./github/fetchers";
+import { maskRows, type MaskFlags } from "./privacy";
 import { computeWrap, type Wrap } from "./wrap";
 import {
   computeProjectStats,
@@ -35,7 +37,9 @@ export type AccessDenial =
   | "admins-only"
   | "user-not-found"
   | "project-not-found"
-  | "not-in-project";
+  | "not-in-project"
+  | "lookup-off"
+  | "lookup-busy";
 
 /** Thrown when the viewer may not see something; pages turn it into a friendly screen. */
 export class AccessError extends Error {
@@ -83,17 +87,20 @@ export async function getOrgAccess(session: Session, orgLogin: string): Promise<
   return { org, viewer, isAdmin, canSeeTeam: isAdmin || config.dashboardAccess === "members" };
 }
 
+/**
+ * The team's numbers. With team access, everyone by name; without it, the
+ * viewer's own row by name and everyone else's numbers anonymously.
+ */
 export async function getTeam(
   session: Session,
   orgLogin: string,
   year: number,
-): Promise<{ access: OrgAccess; members: TeamMemberStats[] }> {
+): Promise<{ access: OrgAccess; members: (TeamMemberStats & MaskFlags)[] }> {
   const access = await getOrgAccess(session, orgLogin);
-  if (!access.canSeeTeam) throw new AccessError("admins-only");
   const members = await cached(`${ns(session)}:team:${access.org.login.toLowerCase()}:${year}`, 15 * MINUTE, () =>
     fetchTeamStats(session.token, access.org, year),
   );
-  return { access, members };
+  return { access, members: maskRows(members, access.viewer.login, access.canSeeTeam) };
 }
 
 /**
@@ -155,7 +162,7 @@ async function loadProject(session: Session, orgLogin: string, slug: string, rep
   return { access, project, activity };
 }
 
-/** A project's dashboard and team wrap: everyone's numbers, so it needs team access. */
+/** A project's dashboard and team wrap. Without team access, other people are anonymous. */
 export async function getProject(
   session: Session,
   orgLogin: string,
@@ -164,9 +171,17 @@ export async function getProject(
   year: number,
 ): Promise<{ access: OrgAccess; project: ProjectGroup; activity: ProjectActivity; stats: ProjectStats }> {
   const access = await getOrgAccess(session, orgLogin);
-  if (!access.canSeeTeam) throw new AccessError("admins-only");
   const loaded = await loadProject(session, orgLogin, slug, reposParam, year);
-  return { ...loaded, stats: computeProjectStats(loaded.activity, getConfig().schedule) };
+  const stats = computeProjectStats(loaded.activity, getConfig().schedule);
+  if (access.canSeeTeam) return { ...loaded, stats: { ...stats, members: maskRows(stats.members, access.viewer.login, true) } };
+  // Commits and pull requests name their authors: without team access, pages only get the totals.
+  const activity = { ...loaded.activity, commits: [], mergedPullRequests: [], openPullRequests: [] };
+  const biggest = stats.biggestPullRequest && { ...stats.biggestPullRequest, author: null, reviews: [] };
+  return {
+    ...loaded,
+    activity,
+    stats: { ...stats, biggestPullRequest: biggest, members: maskRows(stats.members, access.viewer.login, false) },
+  };
 }
 
 /** One person's wrap for one project. People can always open their own. */
@@ -188,4 +203,49 @@ export async function getProjectWrap(
   if (!raw) throw new AccessError("not-in-project");
   const { schedule, branches } = getConfig();
   return { wrap: computeWrap(raw, { schedule, branches, today }), project };
+}
+
+// ---------------------------------------------------------------- public lookups
+
+const LOOKUPS_PER_VISITOR = { limit: 8, windowMs: 10 * MINUTE };
+const LOOKUPS_OVERALL = { limit: 60, windowMs: 60 * MINUTE };
+
+let publicTokenCheck: Promise<boolean> | null = null;
+
+/**
+ * The public lookup token may only read public data. GitHub reports a classic
+ * token's scopes in X-OAuth-Scopes: it must be present and empty. Fine-grained
+ * tokens don't report what they can reach, so they are refused rather than trusted.
+ */
+function publicTokenIsSafe(token: string): Promise<boolean> {
+  publicTokenCheck ??= fetch("https://api.github.com/", {
+    headers: { Authorization: `bearer ${token}`, "User-Agent": "org-wrapped" },
+    cache: "no-store",
+  })
+    .then((response) => {
+      const scopes = response.headers.get("x-oauth-scopes");
+      const safe = response.ok && scopes !== null && scopes.trim() === "";
+      if (!safe) console.error("GITHUB_PUBLIC_TOKEN must be a classic token with no scopes; public lookups are off.");
+      return safe;
+    })
+    .catch(() => {
+      publicTokenCheck = null; // a network blip shouldn't switch lookups off for good
+      return false;
+    });
+  return publicTokenCheck;
+}
+
+/** Anyone's wrap from public GitHub activity, by username, without signing in. */
+export async function getPublicWrap(login: string, year: number, visitor: string): Promise<Wrap> {
+  const { publicToken, schedule, branches } = getConfig();
+  if (!publicToken || !(await publicTokenIsSafe(publicToken))) throw new AccessError("lookup-off");
+
+  const key = `public:${login.toLowerCase()}:${year}`;
+  if (!isCached(key)) {
+    if (!allow(`visitor:${visitor}`, LOOKUPS_PER_VISITOR.limit, LOOKUPS_PER_VISITOR.windowMs)) throw new AccessError("lookup-busy");
+    if (!allow("all", LOOKUPS_OVERALL.limit, LOOKUPS_OVERALL.windowMs)) throw new AccessError("lookup-busy");
+  }
+  const raw = await cached(key, 60 * MINUTE, () => fetchActivity(publicToken, login, year, null, branches));
+  if (!raw) throw new AccessError("user-not-found");
+  return computeWrap(raw, { schedule, branches, today: new Date().toISOString().slice(0, 10) });
 }

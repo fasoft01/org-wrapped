@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Loader, TEAM_STEPS } from "@/components/loader";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Leaderboard } from "@/components/dashboard/leaderboard";
@@ -10,7 +11,7 @@ import { Avatar, recentYears, YearSwitcher } from "@/components/ui";
 import { getSession, type Session } from "@/lib/auth/session";
 import { getProjects, getTeam } from "@/lib/data";
 import { projectPath } from "@/lib/wrap/projects";
-import { RepoPicker } from "@/components/dashboard/repo-picker";
+import { ProjectsPanel } from "@/components/dashboard/projects-panel";
 import type { TeamMemberStats } from "@/lib/github/fetchers";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
@@ -116,11 +117,13 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
           <Leaderboard rows={members} org={o.login} year={year} canOpen={access.canSeeTeam} shareScope={o.name ?? o.login} />
         </section>
 
-        <section className="mt-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
-          <h2 className="display text-3xl">Unwrap anyone</h2>
-          <p className="mt-1 mb-5 text-[var(--muted)]">Outside collaborators too, as long as they worked in {o.login}.</p>
-          <OpenWrapForm orgs={[o.login]} />
-        </section>
+        {access.canSeeTeam && (
+          <section className="mt-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+            <h2 className="display text-3xl">Unwrap anyone</h2>
+            <p className="mt-1 mb-5 text-[var(--muted)]">Outside collaborators too, as long as they worked in {o.login}.</p>
+            <OpenWrapForm orgs={[o.login]} />
+          </section>
+        )}
 
         <p className="mt-6 text-sm text-[var(--muted)]">
           Counts come from GitHub&apos;s contribution data for {o.login} in {year}. Contributions to repos you can&apos;t see are left out.
@@ -144,38 +147,12 @@ async function Projects({ session, org, year }: { session: Session; org: string;
       <p className="mt-1 text-[var(--muted)]">
         A product is often several repositories. See each project&apos;s year, its leaderboard and its own wrap.
       </p>
-      {projects.length > 0 && (
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((p) => (
-            <li key={p.slug}>
-              <Link
-                href={projectPath(org, p, year)}
-                className="flex h-full flex-col gap-2 rounded-2xl border border-[var(--line)] bg-[var(--bg)] p-4 transition hover:-translate-y-0.5 hover:border-[var(--fg)]"
-              >
-                <span className="display text-2xl">{p.name}</span>
-                <span className="text-sm text-[var(--muted)]">
-                  {p.repos.length} repositories: {p.repos.slice(0, 3).join(", ")}
-                  {p.repos.length > 3 ? ` and ${p.repos.length - 3} more` : ""}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      <details className="group mt-5" open={projects.length === 0}>
-        <summary className="cursor-pointer list-none font-semibold">
-          <span className="underline decoration-vermilion decoration-2 underline-offset-4 group-open:no-underline">
-            Build a project from any repositories
-          </span>
-        </summary>
-        <div className="mt-4">
-          <RepoPicker
-            org={org}
-            year={year}
-            repos={repos.filter((r) => !r.isArchived).map((r) => ({ name: r.name, description: r.description, language: r.language }))}
-          />
-        </div>
-      </details>
+      <ProjectsPanel
+        org={org}
+        year={year}
+        projects={projects.map((p) => ({ ...p, href: projectPath(org, p, year) }))}
+        repos={repos.filter((r) => !r.isArchived).map((r) => ({ name: r.name, description: r.description, language: r.language }))}
+      />
     </section>
   );
 }
@@ -186,16 +163,8 @@ function ProjectsSkeleton() {
 
 function DashboardSkeleton() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-24 sm:px-6" aria-busy="true">
-      <div className="h-16 w-72 animate-pulse rounded-2xl bg-[var(--line)]" />
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-36 animate-pulse rounded-3xl bg-[var(--line)]" />
-        ))}
-      </div>
-      <p className="mt-8 text-[var(--muted)]" role="status">
-        Counting everyone&apos;s commits, pull requests and reviews…
-      </p>
+    <main className="mx-auto grid min-h-[70vh] w-full max-w-6xl place-items-center px-4 py-16 sm:px-6" aria-busy="true">
+      <Loader title="Building the team's year…" steps={TEAM_STEPS} />
     </main>
   );
 }

@@ -18,6 +18,10 @@ export interface LeaderboardRow {
   months: number[];
   /** Public GitHub email, used to prefill the share email. */
   email?: string | null;
+  /** Someone else's row seen without team access: numbers only. */
+  anonymous?: boolean;
+  /** The signed-in person's own row. */
+  isViewer?: boolean;
 }
 
 type SortKey = "commits" | "mergedPullRequests" | "reviewedForOthers" | "activeDays" | "longestStreak" | "openPullRequests";
@@ -65,8 +69,11 @@ export function Leaderboard({
   const max = Math.max(1, ...rows.map((r) => r[sort]));
   const column = COLUMNS.find((c) => c.key === sort)!;
   const href = (r: LeaderboardRow) => `/org/${org}/${r.login}?year=${year}${linkQuery ? `&${linkQuery}` : ""}`;
+  // Your own row always opens your wrap; other rows only with team access, and never anonymous ones.
+  const opens = (r: LeaderboardRow) => !r.anonymous && (canOpen || !!r.isViewer);
+  const hidden = rows.some((r) => r.anonymous);
   const share = (r: LeaderboardRow) =>
-    canOpen && shareScope ? (
+    canOpen && shareScope && !r.anonymous ? (
       <ShareWrap
         path={href(r)}
         name={r.name ?? r.login}
@@ -80,26 +87,30 @@ export function Leaderboard({
     <div className="overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--surface)]">
       <div className="flex flex-col gap-3 border-b border-[var(--line)] p-4 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="display text-3xl">{title}</h2>
-        <label className="relative">
-          <span className="sr-only">Search members</span>
-          <svg
-            viewBox="0 0 24 24"
-            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--muted)]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" strokeLinecap="round" />
-          </svg>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search members"
-            className="h-11 w-full rounded-full border border-[var(--line)] bg-[var(--bg)] pr-4 pl-10 text-base sm:w-64"
-          />
-        </label>
+        {hidden ? (
+          <p className="text-sm text-[var(--muted)]">You see your own rank. Everyone else&apos;s numbers are shown, not their names.</p>
+        ) : (
+          <label className="relative">
+            <span className="sr-only">Search members</span>
+            <svg
+              viewBox="0 0 24 24"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--muted)]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+            </svg>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search members"
+              className="h-11 w-full rounded-full border border-[var(--line)] bg-[var(--bg)] pr-4 pl-10 text-base sm:w-64"
+            />
+          </label>
+        )}
       </div>
 
       {/* Sort chips: the only sort control on phones, a shortcut on desktop. */}
@@ -144,8 +155,8 @@ export function Leaderboard({
             </>
           );
           return (
-            <li key={r.login} className="flex items-center pr-2">
-              {canOpen ? (
+            <li key={r.login} className={`flex items-center pr-2 ${r.isViewer ? "bg-sun/25" : ""}`}>
+              {opens(r) ? (
                 <Link href={href(r)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 active:bg-[var(--bg)]">
                   {body}
                 </Link>
@@ -195,10 +206,10 @@ export function Leaderboard({
             {visible.map((r) => {
               const rank = rankOf.get(r.login)!;
               return (
-                <tr key={r.login} className="group border-t border-[var(--line)] hover:bg-[var(--bg)]">
+                <tr key={r.login} className={`group border-t border-[var(--line)] ${r.isViewer ? "bg-sun/25" : "hover:bg-[var(--bg)]"}`}>
                   <td className={`display py-3 pl-5 text-2xl ${rank <= 3 ? "text-vermilion" : "text-[var(--muted)]"}`}>{rank}</td>
                   <td className="py-3">
-                    {canOpen ? (
+                    {opens(r) ? (
                       <Link href={href(r)} className="flex items-center gap-3 rounded-lg">
                         <Who row={r} />
                         <span className="ml-1 hidden rounded-full bg-vermilion px-2.5 py-0.5 text-xs font-semibold text-white xl:group-hover:inline">
@@ -265,6 +276,15 @@ function OpenFlag({ count }: { count: number }) {
 }
 
 function Avatar({ row }: { row: LeaderboardRow }) {
+  if (row.anonymous) {
+    return (
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--line)] text-[var(--muted)]" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="size-5" fill="currentColor">
+          <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z" />
+        </svg>
+      </span>
+    );
+  }
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -282,8 +302,20 @@ function Who({ row }: { row: LeaderboardRow }) {
     <>
       <Avatar row={row} />
       <span className="flex min-w-0 flex-col leading-tight">
-        <span className="truncate font-semibold">{row.name ?? row.login}</span>
-        <span className="truncate text-sm text-[var(--muted)]">@{row.login}</span>
+        {row.anonymous ? (
+          <>
+            <span className="truncate font-semibold text-[var(--muted)]">Teammate</span>
+            <span className="truncate text-sm text-[var(--muted)]">name hidden</span>
+          </>
+        ) : (
+          <>
+            <span className="flex items-center gap-2 truncate font-semibold">
+              {row.name ?? row.login}
+              {row.isViewer && <span className="rounded-full bg-vermilion px-2 py-0.5 text-[11px] font-bold text-white">You</span>}
+            </span>
+            <span className="truncate text-sm text-[var(--muted)]">@{row.login}</span>
+          </>
+        )}
       </span>
     </>
   );

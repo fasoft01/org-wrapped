@@ -42,17 +42,22 @@ const avatar = (m: Pick<ProjectMemberStats, "avatarUrl" | "login">, size = 96) =
     : `https://github.com/${encodeURIComponent(m.login)}.png?size=${size}`;
 
 function Person({ m, value, unit, big = false }: { m: ProjectMemberStats; value: number; unit: string; big?: boolean }) {
+  const size = big ? "size-[16cqw]" : "size-[11cqw]";
   return (
     <div className="flex items-center gap-[3cqw]">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={avatar(m)}
-        alt=""
-        className={`${big ? "size-[16cqw]" : "size-[11cqw]"} shrink-0 rounded-full ring-[0.8cqw] ring-current/20`}
-      />
+      {m.anonymous ? (
+        <span className={`${size} grid shrink-0 place-items-center rounded-full bg-current/15 text-[6cqw] font-bold`} aria-hidden="true">
+          ?
+        </span>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={avatar(m)} alt="" className={`${size} shrink-0 rounded-full ring-[0.8cqw] ring-current/20`} />
+      )}
       <div className="min-w-0 flex-1">
-        <div className={`truncate font-bold ${big ? "text-[6cqw]" : "text-[4.6cqw]"}`}>{m.name ?? m.login}</div>
-        <div className="truncate text-[3.6cqw] opacity-75">@{m.login}</div>
+        <div className={`truncate font-bold ${big ? "text-[6cqw]" : "text-[4.6cqw]"}`}>
+          {m.anonymous ? "A teammate" : m.isViewer ? "You" : (m.name ?? m.login)}
+        </div>
+        <div className="truncate text-[3.6cqw] opacity-75">{m.anonymous ? "name hidden" : `@${m.login}`}</div>
       </div>
       <div className="text-right">
         <div className={`display tabular ${big ? "text-[11cqw]" : "text-[7.5cqw]"} leading-none`}>{fmt(value)}</div>
@@ -359,7 +364,9 @@ function ProjectSummary({ project, year, stats }: { project: ProjectGroup; year:
             </div>
           ))}
         </div>
-        {top && <div className="mt-[5cqw] text-[3.6cqw] opacity-90">Top committer: @{top.login}</div>}
+        {top && !top.anonymous && (
+          <div className="mt-[5cqw] text-[3.6cqw] opacity-90">Top committer: {top.isViewer ? "you" : `@${top.login}`}</div>
+        )}
       </div>
       <button onClick={copy} className="h-[12cqw] min-h-11 rounded-full bg-paper text-[4.2cqw] font-bold text-ink">
         {copied ? "Copied to clipboard" : "Copy as text"}

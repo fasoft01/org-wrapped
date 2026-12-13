@@ -4,6 +4,7 @@ import { getProjectWrap, getViewer, getWrap } from "@/lib/data";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
 import { projectPath } from "@/lib/wrap/projects";
+import { Loader, WRAP_STEPS } from "./loader";
 import { DeniedNotice } from "./notice";
 import { WrapStory } from "./wrap/story";
 
@@ -45,20 +46,8 @@ export async function WrapLoader({
 
 export function WrapSkeleton() {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink text-paper">
-      <div className="flex flex-col items-center gap-6">
-        <div className="flex gap-2" aria-hidden="true">
-          {["bg-vermilion", "bg-sun", "bg-cobalt", "bg-pink"].map((c, i) => (
-            <span key={c} className={`size-4 animate-bounce rounded-full ${c}`} style={{ animationDelay: `${i * 0.12}s` }} />
-          ))}
-        </div>
-        <p className="display text-3xl" role="status">
-          Wrapping your year…
-        </p>
-        <p className="max-w-xs text-center text-sm text-paper/60">
-          Reading commits, pull requests and reviews from GitHub. Busy years take a few seconds.
-        </p>
-      </div>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-ink px-6 text-paper">
+      <Loader title="Wrapping your year…" steps={WRAP_STEPS} tone="dark" />
     </div>
   );
 }

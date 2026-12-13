@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LogoMark } from "./brand";
 import type { AccessDenial } from "@/lib/data";
 import { GitHubError } from "@/lib/github/client";
 
@@ -19,12 +20,22 @@ const DENIALS: Record<AccessDenial, { title: string; body: string; action?: { hr
   "not-a-member": { title: "You're not a member of this organization", body: "Only members can open its wraps and dashboard." },
   "admins-only": {
     title: "Org owners only",
-    body: "Team stats and teammates' wraps are limited to organization owners on this deployment. You can always open your own wrap.",
+    body: "Teammates' wraps are limited to organization owners on this deployment. You can see your own rank on the team dashboard, and always open your own wrap.",
   },
   "user-not-found": { title: "No such GitHub user", body: "Check the username and try again." },
   "project-not-found": {
     title: "We can't find that project",
     body: "None of its repositories were pushed to in that year, or the link lost its repository list. Pick the repositories again from the dashboard.",
+  },
+  "lookup-off": {
+    title: "Username lookups are off here",
+    body: "This site only makes wraps for people who sign in. Sign in with GitHub to get yours.",
+    action: { href: "/api/auth/login?mode=personal", label: "Sign in for my wrap" },
+  },
+  "lookup-busy": {
+    title: "Lots of people are unwrapping right now",
+    body: "Username lookups share one GitHub allowance, and it needs a few minutes. Sign in instead and your wrap uses your own allowance: it's instant.",
+    action: { href: "/api/auth/login?mode=personal", label: "Sign in for my wrap" },
   },
   "not-in-project": {
     title: "Nothing on this project yet",
@@ -34,7 +45,11 @@ const DENIALS: Record<AccessDenial, { title: string; body: string; action?: { hr
 
 export function Notice({ title, body, action }: { title: string; body: string; action?: { href: string; label: string } }) {
   return (
-    <div className="mx-auto flex max-w-xl flex-col items-start gap-4 px-4 py-24 sm:px-6">
+    <div className="mx-auto flex max-w-xl flex-col items-start gap-4 px-4 py-16 sm:px-6 sm:py-24">
+      <Link href="/" className="mb-6 flex items-center gap-2.5" aria-label="Org Wrapped home">
+        <LogoMark />
+        <span className="display text-2xl">Org Wrapped</span>
+      </Link>
       <div className="h-2 w-16 rounded-full bg-vermilion" />
       <h1 className="display text-[clamp(36px,6vw,52px)]">{title}</h1>
       <p className="text-lg text-[var(--muted)]">{body}</p>

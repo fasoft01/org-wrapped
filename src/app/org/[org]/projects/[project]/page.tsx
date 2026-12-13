@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Loader, PROJECT_STEPS } from "@/components/loader";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Leaderboard } from "@/components/dashboard/leaderboard";
@@ -198,16 +199,8 @@ async function ProjectBody({
 
 function ProjectSkeleton() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-24 sm:px-6" aria-busy="true">
-      <div className="h-16 w-72 animate-pulse rounded-2xl bg-[var(--line)]" />
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-36 animate-pulse rounded-3xl bg-[var(--line)]" />
-        ))}
-      </div>
-      <p className="mt-8 text-[var(--muted)]" role="status">
-        Reading the project&apos;s commits and pull requests across its repositories…
-      </p>
+    <main className="mx-auto grid min-h-[70vh] w-full max-w-6xl place-items-center px-4 py-16 sm:px-6" aria-busy="true">
+      <Loader title="Wrapping the project…" steps={PROJECT_STEPS} />
     </main>
   );
 }

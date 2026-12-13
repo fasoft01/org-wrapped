@@ -39,3 +39,9 @@ export async function cached<T>(key: string, ttlMs: number, load: () => Promise<
   }
   return value;
 }
+
+/** Whether `key` holds a fresh entry, without loading anything. */
+export function isCached(key: string): boolean {
+  const hit = store.get(key);
+  return !!hit && hit.expires > Date.now();
+}

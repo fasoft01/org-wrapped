@@ -95,9 +95,12 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-:focus-visible {
-  outline: 3px solid var(--color-vermilion);
-  outline-offset: 3px;
+/* In the base layer so a component can swap it for its own focus style. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-vermilion);
+    outline-offset: 3px;
+  }
 }
 
 @keyframes marquee {
@@ -260,5 +263,56 @@ html {
   }
   html {
     scroll-behavior: auto;
+  }
+}
+
+/* Loader: a contribution grid lighting up in waves, the current step, a moving bar. */
+@keyframes loader-cell {
+  0%,
+  100% {
+    background: var(--idle);
+    transform: scale(0.85);
+  }
+  35% {
+    background: var(--cell);
+    transform: scale(1);
+  }
+  70% {
+    background: var(--idle);
+    transform: scale(0.85);
+  }
+}
+.loader-cell {
+  background: var(--idle);
+  animation: loader-cell 1.8s ease-in-out infinite;
+}
+@keyframes loader-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.loader-bar {
+  animation: loader-bar 1.4s ease-in-out infinite;
+}
+@keyframes loader-step {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.loader-step {
+  animation: loader-step 0.35s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader-cell,
+  .loader-bar,
+  .loader-step {
+    animation: none;
+  }
+  .loader-cell:nth-child(3n) {
+    background: var(--cell);
   }
 }

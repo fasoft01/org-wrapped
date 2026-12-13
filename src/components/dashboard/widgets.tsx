@@ -52,10 +52,24 @@ export function Awards({ members }: { members: LeaderboardRow[] }) {
       <ul className="mt-4 flex flex-col divide-y divide-white/10">
         {awards.map(({ title, award, unit }) => (
           <li key={title} className="flex items-center gap-3 py-3">
-            <Avatar src={award!.member.avatarUrl} alt="" size={40} />
+            {award!.member.anonymous ? (
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-paper/60" aria-hidden="true">
+                ?
+              </span>
+            ) : (
+              <Avatar src={award!.member.avatarUrl} alt="" size={40} />
+            )}
             <div className="flex-1">
               <div className="text-xs font-bold tracking-wider text-sun uppercase">{title}</div>
-              <div className="font-semibold">{award!.member.name ?? award!.member.login}</div>
+              <div className="font-semibold">
+                {award!.member.anonymous ? (
+                  <span className="text-paper/60">A teammate</span>
+                ) : award!.member.isViewer ? (
+                  "You!"
+                ) : (
+                  (award!.member.name ?? award!.member.login)
+                )}
+              </div>
             </div>
             <div className="text-right">
               <div className="display tabular text-2xl">{award!.value.toLocaleString("en")}</div>

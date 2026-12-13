@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { AccessError, getViewer, getWrap } from "@/lib/data";
+import { AccessError, getPublicWrap, getViewer, getWrap } from "@/lib/data";
+import { visitorId } from "@/lib/visitor";
 import { DEMO_AVATAR_DATA_URL, demoActivity } from "@/lib/demo";
 import { GitHubError } from "@/lib/github/client";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
@@ -13,6 +14,7 @@ import { computeWrap, summaryStats, type Wrap } from "@/lib/wrap";
  * The shareable PNG for a wrap:
  *   /api/card/demo
  *   /api/card/me?year=2026
+ *   /api/card/u/<login>?year=2026   (public lookup, no sign-in)
  *   /api/card/{org}/{login}?year=2026
  * Same access rules as the wrap pages.
  */
@@ -24,6 +26,14 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/c
   if (slug.length === 1 && slug[0] === "demo") {
     wrap = computeWrap(demoActivity(2026), { today: "2026-12-31" });
     wrap = { ...wrap, user: { ...wrap.user, avatarUrl: DEMO_AVATAR_DATA_URL } };
+  } else if (slug.length === 2 && slug[0] === "u" && isValidLogin(slug[1])) {
+    try {
+      wrap = await getPublicWrap(slug[1], year, await visitorId());
+    } catch (error) {
+      if (error instanceof AccessError) return new Response(error.reason, { status: error.reason === "user-not-found" ? 404 : 429 });
+      if (error instanceof GitHubError) return new Response(error.message, { status: 502 });
+      throw error;
+    }
   } else {
     const session = await getSession();
     if (!session) return new Response("Sign in first.", { status: 401 });
