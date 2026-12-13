@@ -12,6 +12,7 @@ const SIGN_IN_ERRORS: Record<string, string> = {
   state: "The sign-in link expired. Please try again.",
   exchange: "GitHub didn't accept the sign-in. Check the OAuth app's client ID, secret and callback URL.",
   profile: "Signed in, but GitHub didn't return your profile. Please try again.",
+  setup: "Sign-in isn't set up on this site yet. The demo works without it.",
 };
 
 /** The public face of a deployment: what this is, a live demo, and how to host your own. */

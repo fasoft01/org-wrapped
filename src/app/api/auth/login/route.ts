@@ -1,7 +1,7 @@
 import { connection, NextResponse, type NextRequest } from "next/server";
 import { randomState } from "@/lib/auth/seal";
 import { setOAuthState } from "@/lib/auth/session";
-import { getConfig } from "@/lib/config";
+import { ConfigError, getConfig } from "@/lib/config";
 
 /**
  * Two ways in:
@@ -18,7 +18,14 @@ const SCOPES = {
 
 export async function GET(request: NextRequest) {
   await connection();
-  const config = getConfig();
+  let config;
+  try {
+    config = getConfig();
+  } catch (error) {
+    // Sign-in isn't configured on this deployment: the home page explains what's missing.
+    if (error instanceof ConfigError) return NextResponse.redirect(new URL("/?error=setup", request.nextUrl.origin));
+    throw error;
+  }
   const mode = request.nextUrl.searchParams.get("mode") === "personal" ? "personal" : "org";
   const state = randomState();
   await setOAuthState(state);

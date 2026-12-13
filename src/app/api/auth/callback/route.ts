@@ -1,11 +1,17 @@
 import { connection, NextResponse, type NextRequest } from "next/server";
 import { consumeOAuthState, startSession } from "@/lib/auth/session";
-import { getConfig } from "@/lib/config";
+import { ConfigError, getConfig } from "@/lib/config";
 import { fetchViewer } from "@/lib/github/fetchers";
 
 export async function GET(request: NextRequest) {
   await connection();
-  const config = getConfig();
+  let config;
+  try {
+    config = getConfig();
+  } catch (error) {
+    if (error instanceof ConfigError) return NextResponse.redirect(new URL("/?error=setup", request.nextUrl.origin));
+    throw error;
+  }
   const origin = config.baseUrl ?? request.nextUrl.origin;
   const fail = (reason: string) => NextResponse.redirect(new URL(`/?error=${encodeURIComponent(reason)}`, origin));
 
