@@ -13,7 +13,7 @@ import type {
   RepositoryBranches,
   ReviewState,
 } from "../wrap/types";
-import { graphql, mapLimit } from "./client";
+import { GitHubError, graphql, mapLimit } from "./client";
 import * as Q from "./queries";
 import { yearRange } from "./validate";
 
@@ -46,10 +46,23 @@ export interface Viewer {
   organizations: ViewerOrg[];
 }
 
+/**
+ * The profile and, when the token may see them, the organizations. They are separate queries
+ * because a personal sign-in (read:user only) is refused the organizations, and GitHub then
+ * fails the whole query: the profile must never depend on them.
+ */
 export async function fetchViewer(token: string): Promise<Viewer> {
-  const data = await graphql<{ viewer: Omit<Viewer, "organizations"> & { organizations: { nodes: ViewerOrg[] } } }>(token, Q.VIEWER);
-  const { organizations, ...rest } = data.viewer;
-  return { ...rest, organizations: organizations.nodes.filter(Boolean) };
+  const [profile, organizations] = await Promise.all([
+    graphql<{ viewer: Omit<Viewer, "organizations"> }>(token, Q.VIEWER),
+    graphql<{ viewer: { organizations: { nodes: (ViewerOrg | null)[] } | null } | null }>(token, Q.VIEWER_ORGANIZATIONS)
+      .then((data) => (data.viewer?.organizations?.nodes ?? []).filter((o): o is ViewerOrg => o !== null))
+      .catch((error: unknown) => {
+        // Expired or revoked sign-ins must still surface; only a missing scope means "no organizations".
+        if (error instanceof GitHubError && error.kind === "unauthorized") throw error;
+        return [];
+      }),
+  ]);
+  return { ...profile.viewer, organizations };
 }
 
 // ---------------------------------------------------------- organization

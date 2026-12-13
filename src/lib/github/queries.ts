@@ -3,12 +3,21 @@
 const CALENDAR = `contributionCalendar { weeks { contributionDays { date contributionCount } } }`;
 const TOTALS = `totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalIssueContributions restrictedContributionsCount`;
 
+/** The signed-in person. Works with read:user alone, which is all a personal sign-in grants. */
 export const VIEWER = /* GraphQL */ `
   query Viewer {
     viewer {
       login
       name
       avatarUrl
+    }
+  }
+`;
+
+/** Their organizations. Needs read:org: GitHub refuses it outright for a personal sign-in. */
+export const VIEWER_ORGANIZATIONS = /* GraphQL */ `
+  query ViewerOrganizations {
+    viewer {
       organizations(first: 100) {
         nodes {
           login
