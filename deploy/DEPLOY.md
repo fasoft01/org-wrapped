@@ -18,7 +18,7 @@ There is no database: wraps are cached in memory for 15 minutes. **Caddy**, alre
 
 Ansible, the SSH key and the server connection are the same as for SmartServe (see `smartserve-backend/deploy/DEPLOY.md`, steps 1 to 3). Then:
 
-1. **DNS**: add an `A` record for `wrapped.informa.co.zw` pointing at the server, `162.35.43.57`, the same address as `smartserve.informa.co.zw`.
+1. **DNS**: add an `A` record for `wrapped.informa.co.zw` pointing at the server, `88.198.118.28`, the same address `vm.informa.co.zw` and `smartserve.informa.co.zw` resolve to. (A `CNAME` to `vm.informa.co.zw` works too, and follows the server if its address changes.)
 
 2. **Caddy**: add this block to the server's Caddyfile (`/etc/caddy/Caddyfile`) and reload Caddy. Caddy fetches the certificate itself once the DNS record resolves.
 
@@ -36,7 +36,7 @@ Ansible, the SSH key and the server connection are the same as for SmartServe (s
 
 3. **GitHub OAuth app** (github.com → Settings → Developer settings → OAuth Apps → Org Wrapped): add the redirect URI `https://wrapped.informa.co.zw/api/auth/callback`. An app can hold several, so the Vercel one can stay.
 
-4. **Image access**: the repository is public, so make the package public too: GitHub → your profile → Packages → `org-wrapped` → Package settings → Change visibility → Public. Then the server needs no token. (Or keep it private and set `vault_ghcr_token`, see below.)
+4. **Image access**: nothing to do. The package is public, like the repository, so the server pulls it without signing in. (If you ever make it private, set `vault_ghcr_token`, see `vault.yml.example`.)
 
 5. **Secrets** (encrypted with a vault password you choose and keep safe):
 
