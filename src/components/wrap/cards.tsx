@@ -356,6 +356,43 @@ export function buildCards(w: Wrap): CardDef[] {
     });
   }
 
+  const langs = w.languages.filter((l) => l.share >= 0.01).slice(0, 5);
+  if (langs.length >= 2) {
+    const top = langs[0];
+    add({
+      id: "languages",
+      label: "Languages",
+      palette: PALETTES.paper,
+      duration: 6500,
+      render: (active) => (
+        <Frame kicker="You spoke mostly" foot={`Weighted by your commits: each repository counts as its main language.`}>
+          <div className="display text-[20cqw] leading-[0.85] [text-wrap:balance]" style={{ color: top.color ?? PALETTES.paper.accent }}>
+            {top.name}
+          </div>
+          <div className="display text-[9cqw]">
+            <CountUp value={Math.round(top.share * 100)} active={active} suffix="%" /> of your commits
+          </div>
+          <ul className="mt-[7cqw] flex flex-col gap-[3cqw]">
+            {langs.slice(1).map((l) => (
+              <li key={l.name}>
+                <div className="mb-[1cqw] flex items-baseline justify-between text-[4.2cqw] font-semibold">
+                  <span>{l.name}</span>
+                  <span className="tabular opacity-70">{Math.round(l.share * 100)}%</span>
+                </div>
+                <div className="h-[2.6cqw] overflow-hidden rounded-full bg-ink/10">
+                  <div
+                    className="h-full rounded-full"
+                    style={{ width: `${Math.max(3, (l.share / top.share) * 100)}%`, background: l.color ?? PALETTES.paper.fg }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Frame>
+      ),
+    });
+  }
+
   if (w.pullRequests.opened > 0) {
     const pr = w.pullRequests;
     add({

@@ -1,13 +1,13 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type CSSProperties } from "react";
 
 /**
  * A card that tilts towards the pointer with a moving holographic sheen, like
  * a foil trading card. Pure CSS variables, no re-renders; flat under
  * prefers-reduced-motion (see .holo in globals.css).
  */
-export function HoloTilt({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function HoloTilt({ children, className = "", style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   const ref = useRef<HTMLDivElement>(null);
 
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -31,7 +31,7 @@ export function HoloTilt({ children, className = "" }: { children: ReactNode; cl
   };
 
   return (
-    <div ref={ref} onPointerMove={onMove} onPointerLeave={onLeave} className={`holo ${className}`}>
+    <div ref={ref} onPointerMove={onMove} onPointerLeave={onLeave} className={`holo ${className}`} style={style}>
       {children}
     </div>
   );

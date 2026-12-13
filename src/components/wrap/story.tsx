@@ -7,6 +7,7 @@ import { TRACKS } from "@/lib/music/tracks";
 import { summaryStats, type SummaryStat } from "@/lib/wrap/summary";
 import type { Mood, Wrap } from "@/lib/wrap/types";
 import { HoloTilt } from "../effects/holo-tilt";
+import { CardStudio } from "./card-studio";
 import { buildCards, PALETTES, shareText, type CardDef } from "./cards";
 
 interface Props {
@@ -17,13 +18,15 @@ interface Props {
   imageHref?: string;
   /** Shown on the cover of a username lookup, which only sees public activity. */
   publicNote?: string;
+  /** A page others can open, sent along when sharing (public wraps and the demo). */
+  shareLink?: string;
 }
 
 const HOLD_TO_PAUSE_MS = 220;
 
 /** A person's wrap: their cards, a summary, and a soundtrack picked by their nickname. */
-export function WrapStory({ wrap, backHref, imageHref, publicNote }: Props) {
-  const cards = useMemo<CardDef[]>(() => [...buildCards(wrap), summaryCard(wrap, imageHref)], [wrap, imageHref]);
+export function WrapStory({ wrap, backHref, imageHref, publicNote, shareLink }: Props) {
+  const cards = useMemo<CardDef[]>(() => [...buildCards(wrap), summaryCard(wrap, imageHref, shareLink)], [wrap, imageHref, shareLink]);
   const restricted = wrap.restricted;
   return (
     <StoryPlayer
@@ -235,7 +238,7 @@ export function StoryPlayer({
         </p>
 
         {started && (
-          <div className="hidden items-center justify-between gap-3 pt-4 sm:flex">
+          <div className="story-controls hidden items-center justify-between gap-3 pt-4 sm:flex">
             <button
               onClick={() => go(index - 1)}
               disabled={index === 0}
@@ -324,14 +327,19 @@ function Cover({ cover, trackTitle, onStart }: { cover: StoryCover; trackTitle: 
   );
 }
 
-function summaryCard(w: Wrap, imageHref: string | undefined): CardDef {
+function summaryCard(w: Wrap, imageHref: string | undefined, shareLink: string | undefined): CardDef {
   const stats = summaryStats(w);
   return {
     id: "summary",
     label: "Summary",
     palette: PALETTES.ink,
     duration: 0,
-    render: () => <Summary w={w} stats={stats} imageHref={imageHref} />,
+    render: () =>
+      imageHref ? (
+        <CardStudio imageHref={imageHref} fileName={`${w.user.login}-${w.year}-wrapped`} text={shareText(w)} link={shareLink} />
+      ) : (
+        <Summary w={w} stats={stats} imageHref={imageHref} />
+      ),
   };
 }
 

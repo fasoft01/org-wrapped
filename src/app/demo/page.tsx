@@ -13,5 +13,5 @@ const DEMO_YEAR = 2026;
 
 export default function DemoPage() {
   const wrap = computeWrap(demoActivity(DEMO_YEAR), { today: `${DEMO_YEAR}-12-31` });
-  return <WrapStory wrap={wrap} backHref="/" imageHref="/api/card/demo" />;
+  return <WrapStory wrap={wrap} backHref="/" imageHref="/api/card/demo" shareLink="/demo" />;
 }

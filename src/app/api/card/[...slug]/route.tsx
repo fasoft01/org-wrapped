@@ -8,7 +8,9 @@ import { visitorId } from "@/lib/visitor";
 import { DEMO_AVATAR_DATA_URL, demoActivity } from "@/lib/demo";
 import { GitHubError } from "@/lib/github/client";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
-import { computeWrap, summaryStats, type Wrap } from "@/lib/wrap";
+import { ShareCard } from "@/lib/share-card/designs";
+import { parseCardOptions } from "@/lib/share-card/options";
+import { computeWrap, type Wrap } from "@/lib/wrap";
 
 /**
  * The shareable PNG for a wrap:
@@ -16,6 +18,7 @@ import { computeWrap, summaryStats, type Wrap } from "@/lib/wrap";
  *   /api/card/me?year=2026
  *   /api/card/u/<login>?year=2026   (public lookup, no sign-in)
  *   /api/card/{org}/{login}?year=2026
+ * Any of them takes ?style=poster|bento|terminal&color=vermilion|cobalt|sun|pink|ink.
  * Same access rules as the wrap pages.
  */
 export async function GET(request: NextRequest, { params }: RouteContext<"/api/card/[...slug]">) {
@@ -53,7 +56,8 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/c
     }
   }
 
-  return new ImageResponse(<Card wrap={wrap} />, {
+  const { style, color } = parseCardOptions(request.nextUrl.searchParams);
+  return new ImageResponse(<ShareCard wrap={wrap} style={style} color={color} />, {
     width: 1080,
     height: 1350,
     fonts: await loadFonts(),
@@ -65,7 +69,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/c
 }
 
 const FONT_DIR = join(process.cwd(), "assets", "fonts");
-type CardFont = { name: string; data: Buffer; weight: 400 | 600 | 900; style: "normal" };
+type CardFont = { name: string; data: Buffer; weight: 400 | 600 | 700 | 900; style: "normal" };
 let fonts: Promise<CardFont[]> | null = null;
 
 /** The site's own typefaces, read once per process (see next.config outputFileTracingIncludes). */
@@ -84,82 +88,11 @@ function loadFonts(): Promise<CardFont[]> {
       weight: 600,
       style: "normal",
     })),
+    readFile(join(FONT_DIR, "JetBrainsMono-Regular.ttf")).then((data): CardFont => ({ name: "Mono", data, weight: 400, style: "normal" })),
+    readFile(join(FONT_DIR, "JetBrainsMono-Bold.ttf")).then((data): CardFont => ({ name: "Mono", data, weight: 700, style: "normal" })),
   ]).catch((error) => {
     fonts = null; // retry next time rather than caching a failure
     throw error;
   });
   return fonts;
-}
-
-const DISPLAY = { fontFamily: "Display", fontWeight: 900 } as const;
-
-/** GitHub avatars take a size parameter; inline data URLs are used as they are. */
-function avatarAt(url: string, size: number): string {
-  if (url.startsWith("data:")) return url;
-  return `${url}${url.includes("?") ? "&" : "?"}s=${size}`;
-}
-
-/** Satori layout: flexbox only, inline styles only. */
-function Card({ wrap: w }: { wrap: Wrap }) {
-  const stats = summaryStats(w);
-  return (
-    <div
-      style={{
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-        background: "#ff4a1c",
-        color: "#fff",
-        padding: 80,
-        fontFamily: "Text",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={avatarAt(w.user.avatarUrl, 240)}
-          width={120}
-          height={120}
-          style={{ borderRadius: 120, border: "6px solid #fff" }}
-          alt=""
-        />
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 44, fontWeight: 600 }}>{w.user.name ?? w.user.login}</div>
-          <div style={{ fontSize: 30, opacity: 0.85 }}>{`@${w.user.login}${w.organization ? ` · ${w.organization}` : ""}`}</div>
-        </div>
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", marginTop: 80 }}>
-        <div style={{ fontSize: 40, fontWeight: 600 }}>{`My ${w.year} in code. I was`}</div>
-        <div style={{ ...DISPLAY, fontSize: 150, lineHeight: 0.9, color: "#ffd84a", letterSpacing: -3, marginTop: 12 }}>
-          {w.nickname.title}
-        </div>
-      </div>
-
-      <div style={{ display: "flex", flexWrap: "wrap", marginTop: "auto", rowGap: 48 }}>
-        {stats.map(({ value, label }) => (
-          <div key={label} style={{ display: "flex", flexDirection: "column", width: "33.33%" }}>
-            <div style={{ ...DISPLAY, fontSize: 104, lineHeight: 1, letterSpacing: -1 }}>{value}</div>
-            <div style={{ fontSize: 28, opacity: 0.9 }}>{label}</div>
-          </div>
-        ))}
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginTop: 72,
-          paddingTop: 32,
-          borderTop: "3px solid rgba(255,255,255,.35)",
-          fontSize: 28,
-        }}
-      >
-        <div style={{ ...DISPLAY, display: "flex", fontSize: 36 }}>Org Wrapped</div>
-        <div style={{ display: "flex", opacity: 0.85 }}>{`${w.calendar.activeDays} active days`}</div>
-      </div>
-    </div>
-  );
 }

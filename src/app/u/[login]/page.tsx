@@ -34,6 +34,7 @@ async function PublicWrap({ login, year }: { login: string; year: number }) {
         wrap={wrap}
         backHref="/"
         imageHref={`/api/card/u/${encodeURIComponent(wrap.user.login)}?year=${year}`}
+        shareLink={`/u/${encodeURIComponent(wrap.user.login)}?year=${year}`}
         publicNote="Public activity only. Sign in with GitHub to count your private work too, and to see your rank in your organizations."
       />
     );

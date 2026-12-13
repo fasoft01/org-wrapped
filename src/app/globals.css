@@ -164,16 +164,31 @@ html {
   .story-card {
     height: auto;
     aspect-ratio: 9 / 16;
-    width: min(calc(100vw - 2rem), calc((100dvh - 7rem) * 9 / 16), 500px);
+    /* Grows with the screen: 500px on a laptop, up to 640px on a 1440p monitor. */
+    width: min(calc(100vw - 2rem), calc((100dvh - 7rem) * 9 / 16), clamp(500px, 42vh, 640px));
     border-radius: 28px;
   }
 }
 .rotate-hint {
   display: none;
 }
+/* A phone on its side: the card takes the full height, the on-screen
+   Back/Next bar steps aside (taps and swipes still work), and the hint
+   moves to a corner so it never covers the card. */
 @media (orientation: landscape) and (max-height: 500px) {
+  .story-card {
+    width: calc((100dvh - 1rem) * 9 / 16);
+  }
+  .story-controls {
+    display: none !important;
+  }
   .rotate-hint {
     display: block;
+    left: 0.75rem;
+    right: auto;
+    bottom: 0.75rem;
+    margin: 0;
+    max-width: calc((100vw - (100dvh - 1rem) * 9 / 16) / 2 - 1.5rem);
   }
 }
 
@@ -314,5 +329,25 @@ html {
   }
   .loader-cell:nth-child(3n) {
     background: var(--cell);
+  }
+}
+
+/* Share-card preview while the image is being drawn. */
+@keyframes card-shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+.card-shimmer {
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.04) 30%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.04) 70%) #1d1b19;
+  background-size: 200% 100%;
+  animation: card-shimmer 1.1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-shimmer {
+    animation: none;
   }
 }
