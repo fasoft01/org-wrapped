@@ -91,7 +91,7 @@ docker run -p 3000:3000 --env-file .env.local org-wrapped
 - **No database.** Results are cached in memory for 15 minutes per viewer, then dropped.
 - **Encrypted session.** The GitHub token is kept in an encrypted (A256GCM), `httpOnly`, `SameSite=Lax` cookie that expires after 8 hours.
 - **Read-only.** The token is only used for GraphQL reads.
-- **No tracking.** No cookies beyond sign-in, no ad or analytics trackers, no third-party scripts, and a strict Content-Security-Policy. Deployments on Vercel load [Speed Insights](https://vercel.com/docs/speed-insights) from their own domain to measure anonymous page speed (Core Web Vitals), with no cookies and no personal data; self-hosted copies don't load it.
+- **No ad trackers.** No cookies beyond sign-in, no third-party scripts and a strict Content-Security-Policy. Deployments on Vercel load Vercel's cookie-free [Web Analytics](https://vercel.com/docs/analytics) from their own domain to count anonymous page views, with no personal data. Self-hosted copies don't load it.
 - **Scopes.** Personal sign-in asks for `read:user`. Organization sign-in adds `read:org` and `repo`. GitHub has no read-only scope for private repositories, which is why self-hosting and open source matter here. See [SECURITY.md](SECURITY.md).
 
 ### Who can see what

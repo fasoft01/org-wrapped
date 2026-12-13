@@ -308,7 +308,7 @@ function Features() {
         <Tile
           className="border border-[var(--line)] bg-[var(--surface)] md:col-span-3"
           title="Light, fast, accessible"
-          body="Keyboard and swipe navigation, reduced-motion support, light and dark themes, and no tracking scripts."
+          body="Keyboard and swipe navigation, reduced-motion support, light and dark themes, and no ad trackers."
         />
       </div>
     </section>
@@ -462,8 +462,8 @@ function Privacy() {
     ["No database", "Nothing is written to disk. Results live in memory for 15 minutes, then they're gone."],
     ["Encrypted session", "Your GitHub token sits in an encrypted, httpOnly cookie that expires after 8 hours."],
     [
-      "No tracking",
-      "No ad or analytics trackers, no third-party scripts. The hosted site measures anonymous page speed only, with no cookies. Check the source: it's all there.",
+      "No ad trackers",
+      "No cookies beyond sign-in and no third-party scripts. The hosted site counts anonymous page views, cookie-free. Check the source: it's all there.",
     ],
     ["Read-only", "The app only reads from GitHub. It never writes, comments or changes a thing."],
   ];
