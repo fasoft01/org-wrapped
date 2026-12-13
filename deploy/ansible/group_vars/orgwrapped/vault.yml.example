@@ -7,9 +7,9 @@
 vault_github_client_id: CHANGE_ME
 vault_github_client_secret: CHANGE_ME
 
-# Encrypts the sign-in cookie. Generate with:  openssl rand -base64 32
-# Changing it later signs everyone out.
-vault_session_secret: CHANGE_ME_AT_LEAST_32_CHARACTERS
+# Optional. Encrypts the sign-in cookie. Leave it out and the server generates one on the first
+# run and keeps it in /opt/org-wrapped/.session_secret. Changing it later signs everyone out.
+# vault_session_secret: generate with  openssl rand -base64 32
 
 # Only if the image is private: a GitHub personal access token (classic) with only the
 # read:packages scope. The SmartServe one works. Leave it out when the package is public.

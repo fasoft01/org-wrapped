@@ -14,6 +14,12 @@ org_wrapped_version: latest # or a fixed tag such as sha-1a2b3c4 / v1.0.0 to pin
 # Server
 org_wrapped_dir: /opt/org-wrapped
 
+# Reverse proxy. true: add (or update) a marked block for app_domain in Caddy's Caddyfile,
+# validated before it is saved, with a backup, then reload Caddy. Only when Caddy runs as the
+# "caddy" system service with /etc/caddy/Caddyfile; otherwise the playbook says what to add by hand.
+manage_caddy: true
+caddyfile: /etc/caddy/Caddyfile
+
 # Optional: limit organization sign-in, comma-separated org logins ("" allows any).
 allowed_orgs: ""
 # Who sees an organization's team dashboard: "admins" (org owners) or "members" (everyone in the org).
@@ -22,5 +28,6 @@ dashboard_access: admins
 # Secrets, from vault.yml
 github_client_id: "{{ vault_github_client_id }}"
 github_client_secret: "{{ vault_github_client_secret }}"
-session_secret: "{{ vault_session_secret }}"
+# Optional: without it, the server generates one on the first run and keeps it.
+session_secret: "{{ vault_session_secret | default('') }}"
 ghcr_token: "{{ vault_ghcr_token | default('') }}"

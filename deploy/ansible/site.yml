@@ -1,6 +1,8 @@
-# Installs or updates Org Wrapped on the server SmartServe runs on: Docker, the app container
-# and its secrets. Safe to run again: only what differs changes. Caddy (the server's reverse
-# proxy) is left alone, as for SmartServe: see DEPLOY.md for the one block it needs.
+# Installs or updates Org Wrapped on the server SmartServe runs on, in one go: Docker, the app
+# container and its secrets, and the HTTPS site in Caddy (the server's reverse proxy). Safe to run
+# again: only what differs changes. SmartServe's containers, files and Caddy sites are not touched.
+#
+# Outside the server, done once by hand: the DNS record and the OAuth app's redirect URI (DEPLOY.md).
 #
 #   ansible-playbook site.yml --ask-vault-pass                  # full setup (or re-apply)
 #   ansible-playbook site.yml --ask-vault-pass --tags update    # pull the new image and restart
@@ -14,11 +16,33 @@
         that:
           - github_client_id is defined and github_client_id | length > 0 and 'CHANGE_ME' not in github_client_id
           - github_client_secret is defined and github_client_secret | length > 0 and 'CHANGE_ME' not in github_client_secret
-          - session_secret is defined and session_secret | length >= 32 and 'CHANGE_ME' not in session_secret
+          - session_secret | length == 0 or (session_secret | length >= 32 and 'CHANGE_ME' not in session_secret)
         fail_msg: Fill in group_vars/orgwrapped/vault.yml (see vault.yml.example) before running.
       tags: [always]
 
   tasks:
+    # ── DNS: the name must point at this server for Caddy to get the certificate ──
+    - name: Where {{ app_domain }} points
+      ansible.builtin.shell: |
+        echo "domain: $(getent ahostsv4 {{ app_domain }} | awk '{print $1}' | sort -u | tr '\n' ' ')"
+        echo "server: $(curl -4 -s --max-time 10 https://ifconfig.me || hostname -I | awk '{print $1}')"
+      register: dns
+      changed_when: false
+      tags: [always]
+
+    - name: DNS points at this server
+      ansible.builtin.set_fact:
+        dns_ok: "{{ (dns.stdout_lines[1].split(': ')[1] | trim) in dns.stdout_lines[0] }}"
+      tags: [always]
+
+    - name: DNS not ready yet
+      ansible.builtin.debug:
+        msg:
+          - "{{ app_domain }} does not point at this server yet ({{ dns.stdout_lines | join(', ') }})."
+          - Everything else is set up now; HTTPS starts working once the DNS record is in place (DEPLOY.md, step 1).
+      when: not dns_ok
+      tags: [always]
+
     # ── Docker (already there for SmartServe; these only check it) ──
     - name: Docker engine and compose
       ansible.builtin.apt:
@@ -70,6 +94,29 @@
         - { name: update.sh, mode: "0750" }
       tags: [app, update]
 
+    - name: Session secret (generated once, kept on the server)
+      ansible.builtin.shell: >-
+        umask 077 && head -c 48 /dev/urandom | base64 | tr -d '\n=' > {{ org_wrapped_dir }}/.session_secret
+      args:
+        creates: "{{ org_wrapped_dir }}/.session_secret"
+      when: session_secret | length == 0
+      tags: [app, update]
+
+    - name: Read the kept session secret
+      ansible.builtin.slurp:
+        src: "{{ org_wrapped_dir }}/.session_secret"
+      register: kept_secret
+      when: session_secret | length == 0
+      no_log: true
+      tags: [app, update]
+
+    - name: Session secret in use
+      ansible.builtin.set_fact:
+        session_secret: "{{ kept_secret.content | b64decode | trim }}"
+      when: session_secret | length == 0
+      no_log: true
+      tags: [app, update]
+
     - name: Secrets file (.env)
       ansible.builtin.template:
         src: env.j2
@@ -112,6 +159,56 @@
       until: local_app.status == 200
       tags: [app, update]
 
+    # ── Caddy: one marked block for our name, validated before it is saved ──
+    - name: Caddy runs as a system service with a Caddyfile
+      ansible.builtin.stat:
+        path: "{{ caddyfile }}"
+      register: caddyfile_stat
+      tags: [caddy, app]
+
+    - name: Our name already set up outside the managed block
+      ansible.builtin.shell: >-
+        sed '/# BEGIN org-wrapped/,/# END org-wrapped/d' {{ caddyfile }} | grep -c -E '^\s*(https?://)?{{ app_domain | regex_escape }}([ :,{]|$)' || true
+      register: caddy_manual
+      changed_when: false
+      when: "manage_caddy | bool and caddyfile_stat.stat.exists and 'caddy service: active' in proxy.stdout"
+      tags: [caddy, app]
+
+    - name: Caddy site for {{ app_domain }}
+      ansible.builtin.blockinfile:
+        path: "{{ caddyfile }}"
+        marker: "# {mark} org-wrapped (managed by Ansible: deploy/ansible in fasoft01/org-wrapped)"
+        block: |
+          {{ app_domain }} {
+          	encode zstd gzip
+          	reverse_proxy 127.0.0.1:{{ app_port }}
+          }
+        backup: true
+        validate: caddy validate --adapter caddyfile --config %s
+      register: caddy_site
+      when:
+        - manage_caddy | bool
+        - caddyfile_stat.stat.exists
+        - "'caddy service: active' in proxy.stdout"
+        - (caddy_manual.stdout | default('0') | int) == 0
+      tags: [caddy, app]
+
+    - name: Caddy reloaded
+      ansible.builtin.service:
+        name: caddy
+        state: reloaded
+      when: caddy_site is changed
+      tags: [caddy, app]
+
+    - name: Caddy left alone
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'Caddy already has a block for ' ~ app_domain ~ ' that this playbook did not write; it is left as it is.'
+             if (caddy_manual.stdout | default('0') | int) > 0 else
+             'Caddy is not the caddy system service with ' ~ caddyfile ~ ', so add the block from DEPLOY.md by hand.' }}
+      when: caddy_site is skipped and manage_caddy | bool
+      tags: [caddy, app]
+
     - name: Remove old images
       ansible.builtin.command: docker image prune -f
       changed_when: false
@@ -123,8 +220,8 @@
         url: "https://{{ app_domain }}/demo"
         status_code: [200, 502, 503, 504]
       register: public_app
-      retries: 6
-      delay: 5
+      retries: "{{ 12 if dns_ok else 1 }}"
+      delay: 10
       until: public_app.status == 200
       failed_when: false
       tags: [app, update]
@@ -138,6 +235,7 @@
           The container runs (127.0.0.1:{{ app_port }} answers on the server) but https://{{ app_domain }} gave
           {{ public_app.status | default('no answer') }}. Check the DNS record and the Caddy block in DEPLOY.md,
           and the "Reverse proxy found" output above.
+      when: dns_ok
       tags: [app, update]
 
   post_tasks:
