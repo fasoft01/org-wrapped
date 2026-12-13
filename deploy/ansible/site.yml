@@ -1,0 +1,149 @@
+# Installs or updates Org Wrapped on the server SmartServe runs on: Docker, the app container
+# and its secrets. Safe to run again: only what differs changes. Caddy (the server's reverse
+# proxy) is left alone, as for SmartServe: see DEPLOY.md for the one block it needs.
+#
+#   ansible-playbook site.yml --ask-vault-pass                  # full setup (or re-apply)
+#   ansible-playbook site.yml --ask-vault-pass --tags update    # pull the new image and restart
+- name: Org Wrapped server
+  hosts: orgwrapped
+  become: true
+
+  pre_tasks:
+    - name: Secrets are filled in
+      ansible.builtin.assert:
+        that:
+          - github_client_id is defined and github_client_id | length > 0 and 'CHANGE_ME' not in github_client_id
+          - github_client_secret is defined and github_client_secret | length > 0 and 'CHANGE_ME' not in github_client_secret
+          - session_secret is defined and session_secret | length >= 32 and 'CHANGE_ME' not in session_secret
+        fail_msg: Fill in group_vars/orgwrapped/vault.yml (see vault.yml.example) before running.
+      tags: [always]
+
+  tasks:
+    # ── Docker (already there for SmartServe; these only check it) ──
+    - name: Docker engine and compose
+      ansible.builtin.apt:
+        name: [docker-ce, docker-ce-cli, containerd.io, docker-compose-plugin]
+        state: present
+      tags: [docker]
+
+    - name: Docker running at boot
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+      tags: [docker]
+
+    # ── The server's reverse proxy (Caddy): what it does for our name ──
+    - name: Find the reverse proxy
+      ansible.builtin.shell: |
+        echo "caddy service: $(systemctl is-active caddy 2>/dev/null || echo not-installed)"
+        for f in /etc/caddy/Caddyfile /etc/caddy/conf.d/*; do
+          [ -f "$f" ] && grep -n -A3 -E '{{ app_domain | regex_escape }}' "$f" | sed "s|^|$f: |"
+        done
+        true
+      register: proxy
+      changed_when: false
+      tags: [always]
+
+    - name: Reverse proxy found
+      ansible.builtin.debug:
+        msg: "{{ proxy.stdout_lines }}"
+      tags: [always]
+
+    # ── Org Wrapped files ──
+    - name: Org Wrapped folder
+      ansible.builtin.file:
+        path: "{{ org_wrapped_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+      tags: [app]
+
+    - name: Compose file and update script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../{{ item.name }}"
+        dest: "{{ org_wrapped_dir }}/{{ item.name }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { name: docker-compose.yml, mode: "0644" }
+        - { name: update.sh, mode: "0750" }
+      tags: [app, update]
+
+    - name: Secrets file (.env)
+      ansible.builtin.template:
+        src: env.j2
+        dest: "{{ org_wrapped_dir }}/.env"
+        mode: "0600"
+      no_log: true
+      tags: [app, update]
+
+    # ── Image: public on GHCR; sign in only if a token is set (private package) ──
+    - name: Sign in to GitHub Container Registry
+      ansible.builtin.shell: >-
+        printf '%s' '{{ ghcr_token }}' | docker login ghcr.io -u {{ ghcr_user }} --password-stdin
+      when: ghcr_token | length > 0
+      no_log: true
+      changed_when: false
+      tags: [app, update]
+
+    - name: Pull the image
+      ansible.builtin.command: docker compose pull
+      args:
+        chdir: "{{ org_wrapped_dir }}"
+      register: pull
+      changed_when: "'Downloaded newer image' in pull.stderr or 'Pulled' in pull.stderr"
+      tags: [app, update]
+
+    - name: Start the app and wait until healthy
+      ansible.builtin.command: docker compose up -d --wait --remove-orphans
+      args:
+        chdir: "{{ org_wrapped_dir }}"
+      register: app_up
+      changed_when: "'Started' in app_up.stderr or 'Recreated' in app_up.stderr or 'Created' in app_up.stderr"
+      tags: [app, update]
+
+    - name: App answers on the server
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_port }}/demo"
+      register: local_app
+      retries: 12
+      delay: 5
+      until: local_app.status == 200
+      tags: [app, update]
+
+    - name: Remove old images
+      ansible.builtin.command: docker image prune -f
+      changed_when: false
+      tags: [update]
+
+    # ── End to end: from the server, through Caddy, over HTTPS ──
+    - name: App reachable at https://{{ app_domain }}
+      ansible.builtin.uri:
+        url: "https://{{ app_domain }}/demo"
+        status_code: [200, 502, 503, 504]
+      register: public_app
+      retries: 6
+      delay: 5
+      until: public_app.status == 200
+      failed_when: false
+      tags: [app, update]
+
+    - name: Caddy reaches Org Wrapped
+      ansible.builtin.assert:
+        that:
+          - public_app.status | default(0) == 200
+        success_msg: Org Wrapped is live through Caddy.
+        fail_msg: >-
+          The container runs (127.0.0.1:{{ app_port }} answers on the server) but https://{{ app_domain }} gave
+          {{ public_app.status | default('no answer') }}. Check the DNS record and the Caddy block in DEPLOY.md,
+          and the "Reverse proxy found" output above.
+      tags: [app, update]
+
+  post_tasks:
+    - name: Done
+      ansible.builtin.debug:
+        msg:
+          - "Org Wrapped: https://{{ app_domain }}"
+          - "Sign-in callback (GitHub OAuth app): https://{{ app_domain }}/api/auth/callback"
+      tags: [always]

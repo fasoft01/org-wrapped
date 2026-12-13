@@ -9,7 +9,11 @@ export async function GET(request: NextRequest) {
   try {
     config = getConfig();
   } catch (error) {
-    if (error instanceof ConfigError) return NextResponse.redirect(new URL("/?error=setup", request.nextUrl.origin));
+    if (error instanceof ConfigError) {
+      // Sign-in isn't configured here; the home page says what's missing. APP_URL may still be set,
+      // and behind a reverse proxy the request's own origin is the container's address.
+      return NextResponse.redirect(new URL("/?error=setup", process.env.APP_URL || request.nextUrl.origin));
+    }
     throw error;
   }
   const origin = config.baseUrl ?? request.nextUrl.origin;

@@ -1,0 +1,16 @@
+# Template for the encrypted secrets file. Create the real one with:
+#   ansible-vault create group_vars/orgwrapped/vault.yml
+# paste these keys with real values, save. Never commit vault.yml unencrypted.
+
+# From the GitHub OAuth app (Settings > Developer settings > OAuth Apps > Org Wrapped).
+# Its redirect URIs must include https://wrapped.informa.co.zw/api/auth/callback
+vault_github_client_id: CHANGE_ME
+vault_github_client_secret: CHANGE_ME
+
+# Encrypts the sign-in cookie. Generate with:  openssl rand -base64 32
+# Changing it later signs everyone out.
+vault_session_secret: CHANGE_ME_AT_LEAST_32_CHARACTERS
+
+# Only if the image is private: a GitHub personal access token (classic) with only the
+# read:packages scope. The SmartServe one works. Leave it out when the package is public.
+# vault_ghcr_token: ghp_CHANGE_ME

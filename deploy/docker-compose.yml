@@ -1,0 +1,26 @@
+# Org Wrapped on the server: one container, from the image GitHub Actions builds.
+#
+#   App  ghcr.io/fasoft01/org-wrapped  -> 127.0.0.1:6002  (https://wrapped.informa.co.zw)
+#
+# No database: wraps are cached in memory for 15 minutes. The server's reverse proxy (Caddy)
+# handles HTTPS and forwards to the local port.
+# Start or update:  docker compose pull && docker compose up -d
+name: org-wrapped
+
+services:
+  app:
+    image: ghcr.io/fasoft01/org-wrapped:${ORG_WRAPPED_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      APP_URL: ${APP_URL:?Set APP_URL in .env}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?Set GITHUB_CLIENT_ID in .env}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?Set GITHUB_CLIENT_SECRET in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      # Optional: limit org sign-in to these organizations (comma-separated logins).
+      ALLOWED_ORGS: ${ALLOWED_ORGS:-}
+      DASHBOARD_ACCESS: ${DASHBOARD_ACCESS:-admins}
+    ports:
+      # Only the server itself can reach this; Caddy forwards the public name to it.
+      - "127.0.0.1:${APP_PORT:-6002}:3000"
+    # The image has its own health check (GET /demo); compose waits on it with --wait.
+    mem_limit: 512m

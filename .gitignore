@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Ansible vault with the server secrets (encrypted, but kept off GitHub)
+deploy/ansible/group_vars/orgwrapped/vault.yml
