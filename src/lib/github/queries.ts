@@ -49,6 +49,7 @@ export const ORGANIZATION = /* GraphQL */ `
           login
           name
           avatarUrl
+          email
         }
       }
     }

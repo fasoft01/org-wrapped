@@ -58,6 +58,9 @@ async function ProjectBody({
   const query = projectQuery(project);
   const withYear = (y: number) => projectPath(o.login, project, y);
   const t = stats.totals;
+  // Commit authors carry no email; the organization's member list has public ones.
+  const emails = new Map(o.members.map((m) => [m.login.toLowerCase(), m.email]));
+  const withEmails = stats.members.map((m) => ({ ...m, email: emails.get(m.login.toLowerCase()) ?? null }));
   const maxRepo = Math.max(1, ...stats.repos.map((r) => r.commits));
   const viewerInProject = stats.members.some((m) => m.login.toLowerCase() === access.viewer.login.toLowerCase());
 
@@ -170,12 +173,13 @@ async function ProjectBody({
 
         <section className="mt-4">
           <Leaderboard
-            rows={stats.members}
+            rows={withEmails}
             org={o.login}
             year={year}
             canOpen={access.canSeeTeam}
             linkQuery={query}
             title={`${project.name} leaderboard`}
+            shareScope={`${project.name} at ${o.name ?? o.login}`}
           />
         </section>
 

@@ -113,7 +113,7 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
         </section>
 
         <section className="mt-4">
-          <Leaderboard rows={members} org={o.login} year={year} canOpen={access.canSeeTeam} />
+          <Leaderboard rows={members} org={o.login} year={year} canOpen={access.canSeeTeam} shareScope={o.name ?? o.login} />
         </section>
 
         <section className="mt-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">

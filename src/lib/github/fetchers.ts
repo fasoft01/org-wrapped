@@ -72,6 +72,8 @@ export interface Member {
   login: string;
   name: string | null;
   avatarUrl: string;
+  /** Public profile email; empty when they keep it private. */
+  email?: string | null;
 }
 
 export interface Organization {

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { ShareWrap } from "./share-wrap";
 
 export interface LeaderboardRow {
   login: string;
@@ -15,6 +16,8 @@ export interface LeaderboardRow {
   activeDays: number;
   longestStreak: number;
   months: number[];
+  /** Public GitHub email, used to prefill the share email. */
+  email?: string | null;
 }
 
 type SortKey = "commits" | "mergedPullRequests" | "reviewedForOthers" | "activeDays" | "longestStreak" | "openPullRequests";
@@ -38,6 +41,7 @@ export function Leaderboard({
   canOpen,
   linkQuery,
   title = "Leaderboard",
+  shareScope,
 }: {
   rows: LeaderboardRow[];
   org: string;
@@ -46,6 +50,8 @@ export function Leaderboard({
   /** Extra query for each person's link, e.g. a project, so it opens their wrap for that project. */
   linkQuery?: string;
   title?: string;
+  /** What the shared wraps cover, e.g. "dokumazw" or "Deeds at dokumazw"; enables the Share button. */
+  shareScope?: string;
 }) {
   const [sort, setSort] = useState<SortKey>("commits");
   const [query, setQuery] = useState("");
@@ -59,6 +65,16 @@ export function Leaderboard({
   const max = Math.max(1, ...rows.map((r) => r[sort]));
   const column = COLUMNS.find((c) => c.key === sort)!;
   const href = (r: LeaderboardRow) => `/org/${org}/${r.login}?year=${year}${linkQuery ? `&${linkQuery}` : ""}`;
+  const share = (r: LeaderboardRow) =>
+    canOpen && shareScope ? (
+      <ShareWrap
+        path={href(r)}
+        name={r.name ?? r.login}
+        email={r.email || null}
+        subject={`Your ${year} on ${shareScope}, wrapped`}
+        intro={`Your ${year} on ${shareScope} is wrapped: your commits, pull requests, reviews, power hour and the nickname you earned.`}
+      />
+    ) : null;
 
   return (
     <div className="overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--surface)]">
@@ -128,14 +144,15 @@ export function Leaderboard({
             </>
           );
           return (
-            <li key={r.login}>
+            <li key={r.login} className="flex items-center pr-2">
               {canOpen ? (
-                <Link href={href(r)} className="flex min-h-16 items-center gap-3 px-4 py-3 active:bg-[var(--bg)]">
+                <Link href={href(r)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 active:bg-[var(--bg)]">
                   {body}
                 </Link>
               ) : (
-                <div className="flex min-h-16 items-center gap-3 px-4 py-3">{body}</div>
+                <div className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3">{body}</div>
               )}
+              {share(r)}
             </li>
           );
         })}
@@ -167,6 +184,11 @@ export function Leaderboard({
               <th scope="col" className="hidden py-3 pr-5 text-right lg:table-cell">
                 Year
               </th>
+              {canOpen && shareScope && (
+                <th scope="col" className="w-14 py-3 pr-3">
+                  <span className="sr-only">Share</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -220,6 +242,7 @@ export function Leaderboard({
                   <td className="hidden py-3 pr-5 lg:table-cell">
                     <Sparkline values={r.months} />
                   </td>
+                  {canOpen && shareScope && <td className="py-1 pr-3">{share(r)}</td>}
                 </tr>
               );
             })}
