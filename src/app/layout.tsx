@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Instrument_Sans, JetBrains_Mono, Sofia_Sans_Condensed } from "next/font/google";
 import "./globals.css";
 
@@ -19,6 +20,12 @@ export const viewport: Viewport = {
   ],
 };
 
+/**
+ * Anonymous page-speed metrics, only on Vercel (which sets VERCEL=1 at build time), so a
+ * self-hosted copy never loads it. Served from the site's own domain; no cookies, no personal data.
+ */
+const SPEED_INSIGHTS = process.env.VERCEL === "1";
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -26,7 +33,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       data-scroll-behavior="smooth"
       className={`${sofia.variable} ${instrument.variable} ${jetbrains.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        {SPEED_INSIGHTS && <SpeedInsights />}
+      </body>
     </html>
   );
 }
