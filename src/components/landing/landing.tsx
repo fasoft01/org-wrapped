@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VersusForm } from "../versus-form";
 import { UsernameForm } from "./username-form";
 import type { ReactNode } from "react";
 import { AUTHOR, DEPLOY_VERCEL_URL, REPO_URL } from "@/lib/site";
@@ -29,6 +30,7 @@ export function Landing({ error, setupError }: { error?: string; setupError?: st
       <Nav />
       <main className="flex-1">
         <Hero error={error} />
+        <HeadToHead />
         <NicknameMarquee />
         <Features />
         <HowItWorks />
@@ -39,6 +41,26 @@ export function Landing({ error, setupError }: { error?: string; setupError?: st
       </main>
       <Footer />
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ head to head
+
+function HeadToHead() {
+  return (
+    <section aria-labelledby="h2h" className="border-y border-[var(--line)] bg-[var(--surface)]">
+      <div className="mx-auto grid max-w-6xl gap-5 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,22rem)_1fr] lg:items-center lg:gap-10">
+        <div>
+          <p id="h2h" className="font-mono text-xs font-bold tracking-widest text-vermilion">
+            HEAD TO HEAD
+          </p>
+          <p className="mt-1 text-[var(--fg)]">
+            Put your year next to a friend&apos;s: commits, streaks, reviews and stars, with a winner.
+          </p>
+        </div>
+        <VersusForm />
+      </div>
+    </section>
   );
 }
 
