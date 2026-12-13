@@ -71,6 +71,8 @@ openssl rand -base64 32   # paste as SESSION_SECRET
 ### 3. Run
 
 ```bash
+git clone https://github.com/fasoft01/org-wrapped.git
+cd org-wrapped
 npm install
 npm run dev        # http://localhost:3000
 ```
@@ -82,7 +84,7 @@ docker build -t org-wrapped .
 docker run -p 3000:3000 --env-file .env.local org-wrapped
 ```
 
-**Vercel:** import the repository, add the environment variables, deploy.
+**Vercel:** [deploy your own copy](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffasoft01%2Forg-wrapped), add the environment variables, deploy.
 
 ## Privacy and security
 

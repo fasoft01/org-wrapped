@@ -2,7 +2,7 @@
  * Public project links, shown on the landing page. Forks and self-hosters
  * point them at their own repo with NEXT_PUBLIC_REPO_URL.
  */
-export const REPO_URL = process.env.NEXT_PUBLIC_REPO_URL || "https://github.com/org-wrapped/org-wrapped";
+export const REPO_URL = process.env.NEXT_PUBLIC_REPO_URL || "https://github.com/fasoft01/org-wrapped";
 
 /** Who made this. Forks keep the credit (MIT asks for that much). */
 export const AUTHOR = { name: "Farai Matsika", handle: "Fasoft" } as const;
