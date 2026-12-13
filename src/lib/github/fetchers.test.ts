@@ -46,3 +46,15 @@ describe("fetchViewer", () => {
     await expect(fetchViewer("token")).rejects.toBeInstanceOf(GitHubError);
   });
 });
+
+describe("repoQualifierChunks", async () => {
+  const { repoQualifierChunks } = await import("./fetchers");
+
+  it("keeps every search under GitHub's length limit without losing a repository", () => {
+    const repos = Array.from({ length: 12 }, (_, i) => `a-fairly-long-repository-name-${i}`);
+    const chunks = repoQualifierChunks("dokumazw", repos, "is:pr is:merged merged:2026-01-01..2026-12-14");
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const q of chunks) expect(q.length).toBeLessThanOrEqual(250);
+    expect(chunks.join(" ").match(/repo:/g)).toHaveLength(12);
+  });
+});

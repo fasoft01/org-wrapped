@@ -1,5 +1,6 @@
 import "server-only";
 import { DEFAULT_BRANCH_NAMES, resolveBranches, type BranchNames } from "../wrap/branches";
+import type { OrgRepository, ProjectActivity, ProjectCommit, ProjectGroup, ProjectPullRequest, ProjectRepo } from "../wrap/projects";
 import type {
   CalendarDay,
   GitHubBadge,
@@ -570,4 +571,211 @@ function isPullRequest<T extends { number: number }>(node: Partial<T>): node is 
 
 function flattenCalendar(calendar: ContributionTotals["contributionCalendar"]): CalendarDay[] {
   return calendar.weeks.flatMap((w) => w.contributionDays.map((d) => ({ date: d.date, count: d.contributionCount })));
+}
+
+// ---------------------------------------------------------------- projects
+
+const MAX_PROJECT_COMMIT_PAGES = 30; // 3,000 commits per repository per year
+const MAX_PROJECT_PR_PAGES = 20; // 1,000 pull requests: GitHub search stops there anyway
+const REPO_HEADS_BATCH = 10;
+/** GitHub rejects search queries longer than this; repo qualifiers are split across searches. */
+const MAX_SEARCH_QUERY = 250;
+
+/** Repositories in the organization pushed to during `year` (or later), archived ones included. */
+export async function fetchOrgRepositories(token: string, orgLogin: string, year: number): Promise<OrgRepository[]> {
+  type Node = Omit<OrgRepository, "language"> & { primaryLanguage: OrgRepository["language"] };
+  type Data = { organization: { repositories: Connection<Node> } | null };
+  const since = `${year}-01-01`;
+  const repos: OrgRepository[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < 10; page++) {
+    const data: Data = await graphql<Data>(token, Q.ORG_REPOSITORIES, { org: orgLogin, after });
+    const conn = data.organization?.repositories;
+    if (!conn) break;
+    for (const { primaryLanguage, ...r } of conn.nodes) {
+      // Ordered by last push: once one is older than the year, the rest are too.
+      if (r.pushedAt < since) return repos;
+      repos.push({ ...r, language: primaryLanguage });
+    }
+    if (!conn.pageInfo.hasNextPage) break;
+    after = conn.pageInfo.endCursor;
+  }
+  return repos;
+}
+
+/** Splits `repo:org/a repo:org/b ...` into searches that fit GitHub's query length limit. */
+export function repoQualifierChunks(orgLogin: string, repos: string[], base: string): string[] {
+  const chunks: string[] = [];
+  let current: string[] = [];
+  for (const repo of repos) {
+    const next = [...current, `repo:${orgLogin}/${repo}`];
+    if (current.length > 0 && `${base} ${next.join(" ")}`.length > MAX_SEARCH_QUERY) {
+      chunks.push(`${base} ${current.join(" ")}`);
+      current = [`repo:${orgLogin}/${repo}`];
+    } else current = next;
+  }
+  if (current.length > 0) chunks.push(`${base} ${current.join(" ")}`);
+  return chunks;
+}
+
+/** One project's year: every commit on each repo's working branch, plus merged and open pull requests. */
+export async function fetchProjectActivity(
+  token: string,
+  orgLogin: string,
+  project: ProjectGroup,
+  year: number,
+  branchNames: BranchNames = DEFAULT_BRANCH_NAMES,
+): Promise<ProjectActivity> {
+  const range = yearRange(year);
+
+  // Which branch to read in each repo: development when it has one, where work lands first.
+  type Head = {
+    name: string;
+    url: string;
+    primaryLanguage: ProjectRepo["language"];
+    defaultBranchRef: { name: string } | null;
+    refs: { nodes: { name: string }[] };
+  } | null;
+  const batches: string[][] = [];
+  for (let i = 0; i < project.repos.length; i += REPO_HEADS_BATCH) batches.push(project.repos.slice(i, i + REPO_HEADS_BATCH));
+  const heads = (
+    await mapLimit(batches, 2, async (batch) => {
+      const variables: Record<string, string> = { owner: orgLogin };
+      batch.forEach((name, i) => (variables[`n${i}`] = name));
+      const data = await graphql<Record<string, Head>>(token, Q.repoHeads(batch.length), variables);
+      return batch.map((_, i) => data[`r${i}`]);
+    })
+  ).flat();
+
+  const repos: ProjectRepo[] = heads
+    .filter((h): h is NonNullable<Head> => h !== null)
+    .map((h) => {
+      const resolved = resolveBranches(
+        h.refs.nodes.map((r) => r.name),
+        h.defaultBranchRef?.name ?? null,
+        branchNames,
+      );
+      return { name: h.name, url: h.url, branch: resolved.development ?? resolved.production, language: h.primaryLanguage };
+    });
+
+  const histories = await mapLimit(repos, 3, (repo) => fetchProjectHistory(token, orgLogin, repo, range));
+  const repoNames = repos.map((r) => r.name);
+  const [merged, open] = await Promise.all([
+    searchProjectPullRequests(token, repoQualifierChunks(orgLogin, repoNames, `is:pr is:merged merged:${range.fromDate}..${range.toDate}`)),
+    searchProjectPullRequests(token, repoQualifierChunks(orgLogin, repoNames, "is:pr is:open")),
+  ]);
+
+  return {
+    org: orgLogin,
+    year,
+    project,
+    repos,
+    commits: histories.flatMap((h) => h.commits),
+    mergedPullRequests: merged.items,
+    openPullRequests: open.items,
+    truncated: histories.some((h) => h.truncated) || merged.truncated || open.truncated,
+  };
+}
+
+async function fetchProjectHistory(
+  token: string,
+  orgLogin: string,
+  repo: ProjectRepo,
+  range: Range,
+): Promise<{ commits: ProjectCommit[]; truncated: boolean }> {
+  type Node = {
+    oid: string;
+    authoredDate: string;
+    messageHeadline: string;
+    additions: number;
+    deletions: number;
+    url: string;
+    author: { name: string | null; user: { login: string; name: string | null; avatarUrl: string } | null } | null;
+  };
+  type Data = { repository: { ref: { target: { history?: Connection<Node> } } | null } | null };
+  if (!repo.branch) return { commits: [], truncated: false };
+
+  const commits: ProjectCommit[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_PROJECT_COMMIT_PAGES; page++) {
+    const data: Data = await graphql<Data>(token, Q.PROJECT_HISTORY, {
+      owner: orgLogin,
+      name: repo.name,
+      branch: `refs/heads/${repo.branch}`,
+      since: range.from,
+      until: range.to,
+      after,
+    }).catch(() => ({ repository: null }));
+    const history = data.repository?.ref?.target.history;
+    if (!history) break;
+    for (const n of history.nodes) {
+      const user = n.author?.user ?? null;
+      commits.push({
+        oid: n.oid,
+        authoredDate: n.authoredDate,
+        message: n.messageHeadline,
+        additions: n.additions,
+        deletions: n.deletions,
+        repository: repo.name,
+        url: n.url,
+        author: { login: user?.login ?? null, name: user?.name ?? n.author?.name ?? "Unknown", avatarUrl: user?.avatarUrl ?? null },
+      });
+    }
+    if (!history.pageInfo.hasNextPage) return { commits, truncated: false };
+    after = history.pageInfo.endCursor;
+  }
+  return { commits, truncated: after !== null };
+}
+
+async function searchProjectPullRequests(token: string, queries: string[]): Promise<{ items: ProjectPullRequest[]; truncated: boolean }> {
+  type Node = {
+    number?: number;
+    title: string;
+    url: string;
+    repository: { name: string };
+    createdAt: string;
+    mergedAt: string | null;
+    closedAt: string | null;
+    additions: number;
+    deletions: number;
+    baseRefName: string;
+    author: { login: string; avatarUrl: string; name?: string | null } | null;
+    reviews: { nodes: ({ state: ReviewState; submittedAt: string | null; author: { login: string } | null } | null)[] };
+  };
+  type Data = { search: Connection<Node | Record<string, never>> };
+
+  const items: ProjectPullRequest[] = [];
+  let truncated = false;
+  for (const query of queries) {
+    let after: string | null = null;
+    for (let page = 0; ; page++) {
+      if (page === MAX_PROJECT_PR_PAGES) {
+        truncated = true;
+        break;
+      }
+      const data: Data = await graphql<Data>(token, Q.PROJECT_PULL_REQUESTS, { query, after });
+      for (const n of data.search.nodes) {
+        if (!("number" in n) || typeof n.number !== "number") continue;
+        items.push({
+          number: n.number,
+          title: n.title,
+          url: n.url,
+          repository: n.repository.name,
+          createdAt: n.createdAt,
+          mergedAt: n.mergedAt,
+          closedAt: n.closedAt,
+          additions: n.additions,
+          deletions: n.deletions,
+          baseRefName: n.baseRefName,
+          author: n.author ? { login: n.author.login, name: n.author.name ?? n.author.login, avatarUrl: n.author.avatarUrl } : null,
+          reviews: n.reviews.nodes
+            .filter((r): r is NonNullable<typeof r> => r !== null && r.submittedAt !== null)
+            .map((r) => ({ author: r.author?.login ?? null, state: r.state, submittedAt: r.submittedAt! })),
+        });
+      }
+      if (!data.search.pageInfo.hasNextPage) break;
+      after = data.search.pageInfo.endCursor;
+    }
+  }
+  return { items, truncated };
 }

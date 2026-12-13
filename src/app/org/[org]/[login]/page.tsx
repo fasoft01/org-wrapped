@@ -9,8 +9,14 @@ export async function generateMetadata({ params }: PageProps<"/org/[org]/[login]
 export default function MemberWrapPage({ params, searchParams }: PageProps<"/org/[org]/[login]">) {
   return (
     <Suspense fallback={<WrapSkeleton />}>
-      {Promise.all([params, searchParams]).then(([{ org, login }, { year }]) => (
-        <WrapLoader org={decodeURIComponent(org)} login={decodeURIComponent(login)} yearParam={year} />
+      {Promise.all([params, searchParams]).then(([{ org, login }, { year, project, repos }]) => (
+        <WrapLoader
+          org={decodeURIComponent(org)}
+          login={decodeURIComponent(login)}
+          yearParam={year}
+          project={typeof project === "string" ? project : undefined}
+          repos={typeof repos === "string" ? repos : undefined}
+        />
       ))}
     </Suspense>
   );

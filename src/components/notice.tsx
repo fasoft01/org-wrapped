@@ -22,6 +22,14 @@ const DENIALS: Record<AccessDenial, { title: string; body: string; action?: { hr
     body: "Team stats and teammates' wraps are limited to organization owners on this deployment. You can always open your own wrap.",
   },
   "user-not-found": { title: "No such GitHub user", body: "Check the username and try again." },
+  "project-not-found": {
+    title: "We can't find that project",
+    body: "None of its repositories were pushed to in that year, or the link lost its repository list. Pick the repositories again from the dashboard.",
+  },
+  "not-in-project": {
+    title: "Nothing on this project yet",
+    body: "There are no commits, merged pull requests or reviews from this person in the project's repositories for that year.",
+  },
 };
 
 export function Notice({ title, body, action }: { title: string; body: string; action?: { href: string; label: string } }) {

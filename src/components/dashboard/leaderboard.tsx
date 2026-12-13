@@ -31,7 +31,22 @@ const COLUMNS: { key: SortKey; label: string; short: string; flag?: boolean }[] 
 /** Open pull requests at or above this count get flagged. */
 const OPEN_PR_FLAG = 3;
 
-export function Leaderboard({ rows, org, year, canOpen }: { rows: LeaderboardRow[]; org: string; year: number; canOpen: boolean }) {
+export function Leaderboard({
+  rows,
+  org,
+  year,
+  canOpen,
+  linkQuery,
+  title = "Leaderboard",
+}: {
+  rows: LeaderboardRow[];
+  org: string;
+  year: number;
+  canOpen: boolean;
+  /** Extra query for each person's link, e.g. a project, so it opens their wrap for that project. */
+  linkQuery?: string;
+  title?: string;
+}) {
   const [sort, setSort] = useState<SortKey>("commits");
   const [query, setQuery] = useState("");
 
@@ -43,12 +58,12 @@ export function Leaderboard({ rows, org, year, canOpen }: { rows: LeaderboardRow
   }, [ranked, query]);
   const max = Math.max(1, ...rows.map((r) => r[sort]));
   const column = COLUMNS.find((c) => c.key === sort)!;
-  const href = (r: LeaderboardRow) => `/org/${org}/${r.login}?year=${year}`;
+  const href = (r: LeaderboardRow) => `/org/${org}/${r.login}?year=${year}${linkQuery ? `&${linkQuery}` : ""}`;
 
   return (
     <div className="overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--surface)]">
       <div className="flex flex-col gap-3 border-b border-[var(--line)] p-4 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="display text-3xl">Leaderboard</h2>
+        <h2 className="display text-3xl">{title}</h2>
         <label className="relative">
           <span className="sr-only">Search members</span>
           <svg

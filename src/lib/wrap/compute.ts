@@ -57,6 +57,7 @@ export function computeWrap(raw: RawActivity, options: { schedule?: WorkSchedule
     user: raw.user,
     year: raw.year,
     organization: raw.organization,
+    project: raw.project ?? null,
     truncated: raw.truncated,
     restricted: raw.totals.restricted,
     headline: headlineStat(totals, raw.totals.restricted),

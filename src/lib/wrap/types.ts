@@ -112,6 +112,8 @@ export interface RawActivity {
   year: number;
   /** Org login when the wrap is scoped to one organization. */
   organization: string | null;
+  /** Project name when the wrap is scoped to one project's repositories. */
+  project?: string | null;
   totals: {
     commits: number;
     pullRequests: number;
@@ -163,6 +165,8 @@ export interface Wrap {
   user: RawActivity["user"];
   year: number;
   organization: string | null;
+  /** Project name when the wrap covers one project's repositories only. */
+  project: string | null;
   truncated: boolean;
   /** Contributions in private repos the viewer's token can't read: GitHub shares only this count. */
   restricted: number;

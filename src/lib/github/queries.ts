@@ -275,3 +275,126 @@ export const PULL_REQUEST_SEARCH = /* GraphQL */ `
     }
   }
 `;
+
+// ---------------------------------------------------------------- projects
+
+/** The organization's repositories, most recently pushed first (forks left out). */
+export const ORG_REPOSITORIES = /* GraphQL */ `
+  query OrgRepositories($org: String!, $after: String) {
+    organization(login: $org) {
+      repositories(first: 100, after: $after, isFork: false, orderBy: { field: PUSHED_AT, direction: DESC }) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          name
+          url
+          description
+          pushedAt
+          isArchived
+          primaryLanguage {
+            name
+            color
+          }
+        }
+      }
+    }
+  }
+`;
+
+/** Default branch and branch names of `count` repositories, to find where work lands. */
+export function repoHeads(count: number): string {
+  const vars = Array.from({ length: count }, (_, i) => `$n${i}: String!`).join(", ");
+  const fields = Array.from(
+    { length: count },
+    (_, i) => `
+      r${i}: repository(owner: $owner, name: $n${i}) {
+        name url
+        primaryLanguage { name color }
+        defaultBranchRef { name }
+        refs(refPrefix: "refs/heads/", first: 100) { nodes { name } }
+      }`,
+  ).join("\n");
+  return `query RepoHeads($owner: String!, ${vars}) { ${fields} }`;
+}
+
+/** Every commit on one branch in the year, with its author's account when the email is linked. */
+export const PROJECT_HISTORY = /* GraphQL */ `
+  query ProjectHistory($owner: String!, $name: String!, $branch: String!, $since: GitTimestamp!, $until: GitTimestamp!, $after: String) {
+    repository(owner: $owner, name: $name) {
+      ref(qualifiedName: $branch) {
+        target {
+          ... on Commit {
+            history(first: 100, after: $after, since: $since, until: $until) {
+              pageInfo {
+                hasNextPage
+                endCursor
+              }
+              nodes {
+                oid
+                authoredDate
+                messageHeadline
+                additions
+                deletions
+                url
+                author {
+                  name
+                  user {
+                    login
+                    name
+                    avatarUrl
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+/** Pull requests matching a search, with their reviews. */
+export const PROJECT_PULL_REQUESTS = /* GraphQL */ `
+  query ProjectPullRequests($query: String!, $after: String) {
+    search(query: $query, type: ISSUE, first: 50, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        ... on PullRequest {
+          number
+          title
+          url
+          repository {
+            name
+          }
+          createdAt
+          mergedAt
+          closedAt
+          additions
+          deletions
+          baseRefName
+          author {
+            login
+            avatarUrl
+            ... on User {
+              name
+            }
+          }
+          reviews(first: 30) {
+            nodes {
+              state
+              submittedAt
+              author {
+                login
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;

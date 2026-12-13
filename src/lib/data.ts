@@ -5,6 +5,8 @@ import { getConfig } from "./config";
 import {
   fetchActivity,
   fetchOrganization,
+  fetchOrgRepositories,
+  fetchProjectActivity,
   fetchTeamStats,
   fetchViewer,
   type Organization,
@@ -12,10 +14,28 @@ import {
   type Viewer,
 } from "./github/fetchers";
 import { computeWrap, type Wrap } from "./wrap";
+import {
+  computeProjectStats,
+  groupRepositories,
+  personalProjectActivity,
+  resolveProject,
+  type OrgRepository,
+  type ProjectActivity,
+  type ProjectGroup,
+  type ProjectStats,
+} from "./wrap/projects";
 
 const MINUTE = 60_000;
 
-export type AccessDenial = "needs-org-access" | "org-not-allowed" | "org-not-found" | "not-a-member" | "admins-only" | "user-not-found";
+export type AccessDenial =
+  | "needs-org-access"
+  | "org-not-allowed"
+  | "org-not-found"
+  | "not-a-member"
+  | "admins-only"
+  | "user-not-found"
+  | "project-not-found"
+  | "not-in-project";
 
 /** Thrown when the viewer may not see something; pages turn it into a friendly screen. */
 export class AccessError extends Error {
@@ -105,4 +125,67 @@ export async function getWrap(
   if (!raw) throw new AccessError("user-not-found");
 
   return { wrap: computeWrap(raw, { schedule, branches, today: new Date().toISOString().slice(0, 10) }), access };
+}
+
+// ---------------------------------------------------------------- projects
+
+/** The organization's repositories active in `year`, and the projects found in their names. */
+export async function getProjects(
+  session: Session,
+  orgLogin: string,
+  year: number,
+): Promise<{ access: OrgAccess; repos: OrgRepository[]; projects: ProjectGroup[] }> {
+  const access = await getOrgAccess(session, orgLogin);
+  const repos = await cached(`${ns(session)}:repos:${access.org.login.toLowerCase()}:${year}`, 15 * MINUTE, () =>
+    fetchOrgRepositories(session.token, access.org.login, year),
+  );
+  return { access, repos, projects: groupRepositories(repos) };
+}
+
+async function loadProject(session: Session, orgLogin: string, slug: string, reposParam: string | undefined, year: number) {
+  const { access, repos } = await getProjects(session, orgLogin, year);
+  const project = resolveProject(slug, reposParam, repos);
+  if (!project) throw new AccessError("project-not-found");
+  const { branches } = getConfig();
+  const activity: ProjectActivity = await cached(
+    `${ns(session)}:project:${access.org.login.toLowerCase()}:${year}:${project.repos.join(",").toLowerCase()}`,
+    15 * MINUTE,
+    () => fetchProjectActivity(session.token, access.org.login, project, year, branches),
+  );
+  return { access, project, activity };
+}
+
+/** A project's dashboard and team wrap: everyone's numbers, so it needs team access. */
+export async function getProject(
+  session: Session,
+  orgLogin: string,
+  slug: string,
+  reposParam: string | undefined,
+  year: number,
+): Promise<{ access: OrgAccess; project: ProjectGroup; activity: ProjectActivity; stats: ProjectStats }> {
+  const access = await getOrgAccess(session, orgLogin);
+  if (!access.canSeeTeam) throw new AccessError("admins-only");
+  const loaded = await loadProject(session, orgLogin, slug, reposParam, year);
+  return { ...loaded, stats: computeProjectStats(loaded.activity, getConfig().schedule) };
+}
+
+/** One person's wrap for one project. People can always open their own. */
+export async function getProjectWrap(
+  session: Session,
+  orgLogin: string,
+  login: string,
+  slug: string,
+  reposParam: string | undefined,
+  year: number,
+): Promise<{ wrap: Wrap; project: ProjectGroup }> {
+  const viewer = await getViewer(session);
+  const access = await getOrgAccess(session, orgLogin);
+  if (viewer.login.toLowerCase() !== login.toLowerCase() && !access.canSeeTeam) throw new AccessError("admins-only");
+
+  const { project, activity } = await loadProject(session, orgLogin, slug, reposParam, year);
+  const today = new Date().toISOString().slice(0, 10);
+  const raw = personalProjectActivity(activity, login, today);
+  if (!raw) throw new AccessError("not-in-project");
+  const { schedule, branches } = getConfig();
+  return { wrap: computeWrap(raw, { schedule, branches, today }), project };
 }

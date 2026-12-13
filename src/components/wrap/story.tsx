@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Soundtrack } from "@/lib/music/soundtrack";
 import { TRACKS } from "@/lib/music/tracks";
 import { summaryStats, type SummaryStat } from "@/lib/wrap/summary";
-import type { Wrap } from "@/lib/wrap/types";
+import type { Mood, Wrap } from "@/lib/wrap/types";
 import { HoloTilt } from "../effects/holo-tilt";
 import { buildCards, PALETTES, shareText, type CardDef } from "./cards";
 
@@ -13,14 +13,54 @@ interface Props {
   wrap: Wrap;
   /** Where the close button goes. */
   backHref: string;
-  /** Route that renders the shareable PNG for this wrap. */
-  imageHref: string;
+  /** Route that renders the shareable PNG for this wrap; without it, the summary offers text only. */
+  imageHref?: string;
 }
 
 const HOLD_TO_PAUSE_MS = 220;
 
+/** A person's wrap: their cards, a summary, and a soundtrack picked by their nickname. */
 export function WrapStory({ wrap, backHref, imageHref }: Props) {
   const cards = useMemo<CardDef[]>(() => [...buildCards(wrap), summaryCard(wrap, imageHref)], [wrap, imageHref]);
+  const restricted = wrap.restricted;
+  return (
+    <StoryPlayer
+      cards={cards}
+      owner={{ avatarUrl: wrap.user.avatarUrl, label: `@${wrap.user.login}` }}
+      cover={{
+        kicker: wrap.project ? `@${wrap.user.login} · ${wrap.project}` : `@${wrap.user.login}`,
+        title: `Your ${wrap.year}, wrapped`,
+        note:
+          restricted > 0
+            ? `${restricted.toLocaleString("en-US")} of your contributions are in private repos. They count toward your totals and active days; GitHub keeps their details private.`
+            : undefined,
+      }}
+      mood={wrap.nickname.mood}
+      backHref={backHref}
+    />
+  );
+}
+
+export interface StoryCover {
+  kicker: string;
+  title: string;
+  note?: string;
+}
+
+/** Plays any list of story cards: progress, tap and keyboard navigation, hold to pause, music. */
+export function StoryPlayer({
+  cards,
+  owner,
+  cover,
+  mood,
+  backHref,
+}: {
+  cards: CardDef[];
+  owner: { avatarUrl: string; label: string };
+  cover: StoryCover;
+  mood: Mood;
+  backHref: string;
+}) {
   const [started, setStarted] = useState(false);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -31,7 +71,7 @@ export function WrapStory({ wrap, backHref, imageHref }: Props) {
 
   const card = cards[index];
   const isLast = index === cards.length - 1;
-  const track = TRACKS[wrap.nickname.mood];
+  const track = TRACKS[mood];
 
   const go = useCallback(
     (next: number) => {
@@ -48,7 +88,7 @@ export function WrapStory({ wrap, backHref, imageHref }: Props) {
     if (!withMusic) return;
     music.current ??= new Soundtrack();
     try {
-      await music.current.start(wrap.nickname.mood);
+      await music.current.start(mood);
     } catch {
       setMuted(true); // audio unavailable; the story still plays
     }
@@ -59,7 +99,7 @@ export function WrapStory({ wrap, backHref, imageHref }: Props) {
     setMuted(next);
     if (!next && !music.current) {
       music.current = new Soundtrack();
-      await music.current.start(wrap.nickname.mood).catch(() => setMuted(true));
+      await music.current.start(mood).catch(() => setMuted(true));
     } else {
       music.current?.setMuted(next);
     }
@@ -138,11 +178,15 @@ export function WrapStory({ wrap, backHref, imageHref }: Props) {
             <div className="flex items-center gap-[2cqw] text-[3.6cqw] font-semibold">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={`${wrap.user.avatarUrl}${wrap.user.avatarUrl.includes("?") ? "&" : "?"}s=64`}
+                src={
+                  owner.avatarUrl.startsWith("data:")
+                    ? owner.avatarUrl
+                    : `${owner.avatarUrl}${owner.avatarUrl.includes("?") ? "&" : "?"}s=64`
+                }
                 alt=""
                 className="size-[7cqw] rounded-full"
               />
-              @{wrap.user.login}
+              {owner.label}
             </div>
             <div className="flex items-center gap-[1cqw]">
               {started && (
@@ -181,7 +225,7 @@ export function WrapStory({ wrap, backHref, imageHref }: Props) {
             {card.render(started)}
           </section>
 
-          {!started && <Cover wrap={wrap} trackTitle={track.title} onStart={start} />}
+          {!started && <Cover cover={cover} trackTitle={track.title} onStart={start} />}
         </div>
 
         <p className="rotate-hint pointer-events-none fixed inset-x-0 bottom-3 mx-auto w-fit rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-white">
@@ -226,7 +270,7 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
   );
 }
 
-function Cover({ wrap, trackTitle, onStart }: { wrap: Wrap; trackTitle: string; onStart: (music: boolean) => void }) {
+function Cover({ cover, trackTitle, onStart }: { cover: StoryCover; trackTitle: string; onStart: (music: boolean) => void }) {
   return (
     <div className="absolute inset-0 z-20 flex flex-col justify-end gap-[5cqw] bg-ink p-[7cqw] text-paper">
       <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
@@ -246,8 +290,8 @@ function Cover({ wrap, trackTitle, onStart }: { wrap: Wrap; trackTitle: string; 
         <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/85 to-transparent" />
       </div>
       <div className="relative">
-        <p className="text-[4.4cqw] font-semibold text-sun">@{wrap.user.login}</p>
-        <h1 className="display mt-[1cqw] text-[19cqw] leading-[0.85]">Your {wrap.year}, wrapped</h1>
+        <p className="text-[4.4cqw] font-semibold text-sun">{cover.kicker}</p>
+        <h1 className="display mt-[1cqw] text-[19cqw] leading-[0.85]">{cover.title}</h1>
       </div>
       <div className="relative flex flex-col gap-[3cqw]">
         <button
@@ -268,10 +312,9 @@ function Cover({ wrap, trackTitle, onStart }: { wrap: Wrap; trackTitle: string; 
         <p className="text-center text-[3.4cqw] opacity-70">
           Soundtrack: “{trackTitle}”, composed live in your browser. Tap the sides or use the arrow keys.
         </p>
-        {wrap.restricted > 0 && (
+        {cover.note && (
           <p role="note" className="rounded-[3cqw] bg-sun/15 px-[4cqw] py-[3cqw] text-center text-[3.4cqw] leading-snug text-sun">
-            {wrap.restricted.toLocaleString("en-US")} of your contributions are in private repos. They count toward your totals and active
-            days; GitHub keeps their details private.
+            {cover.note}
           </p>
         )}
       </div>
@@ -279,7 +322,7 @@ function Cover({ wrap, trackTitle, onStart }: { wrap: Wrap; trackTitle: string; 
   );
 }
 
-function summaryCard(w: Wrap, imageHref: string): CardDef {
+function summaryCard(w: Wrap, imageHref: string | undefined): CardDef {
   const stats = summaryStats(w);
   return {
     id: "summary",
@@ -290,7 +333,7 @@ function summaryCard(w: Wrap, imageHref: string): CardDef {
   };
 }
 
-function Summary({ w, stats, imageHref }: { w: Wrap; stats: SummaryStat[]; imageHref: string }) {
+function Summary({ w, stats, imageHref }: { w: Wrap; stats: SummaryStat[]; imageHref: string | undefined }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -331,13 +374,15 @@ function Summary({ w, stats, imageHref }: { w: Wrap; stats: SummaryStat[]; image
         </div>
       </HoloTilt>
       <div className="flex flex-col gap-[2.5cqw]">
-        <a
-          href={imageHref}
-          download
-          className="flex h-[13cqw] min-h-12 items-center justify-center rounded-full bg-paper text-[4.4cqw] font-bold text-ink"
-        >
-          Download share card
-        </a>
+        {imageHref && (
+          <a
+            href={imageHref}
+            download
+            className="flex h-[13cqw] min-h-12 items-center justify-center rounded-full bg-paper text-[4.4cqw] font-bold text-ink"
+          >
+            Download share card
+          </a>
+        )}
         <button onClick={copy} className="h-[12cqw] min-h-11 rounded-full border border-white/30 text-[4.2cqw] font-semibold">
           {copied ? "Copied to clipboard" : "Copy as text"}
         </button>

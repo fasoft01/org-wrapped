@@ -48,8 +48,21 @@ export interface CardDef {
   render: (active: boolean) => ReactNode;
 }
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 const KIND_LABEL: Record<CommitKind, string> = {
   feat: "Features",
   fix: "Fixes",
@@ -70,10 +83,11 @@ const KIND_COLOR: Record<CommitKind, string> = {
 };
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
-const fmt = (n: number) => n.toLocaleString("en");
-const clock = (h: number) => `${String(h).padStart(2, "0")}:00`;
+export const fmt = (n: number) => n.toLocaleString("en");
+export const clock = (h: number) => `${String(h).padStart(2, "0")}:00`;
 const firstName = (w: Wrap) => (w.user.name || w.user.login).split(" ")[0];
-const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
+export const shortDate = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** One line about when someone does their best work, by peak local hour. */
 export function powerHourVibe(hour: number): string {
@@ -92,7 +106,7 @@ export function formatDuration(hours: number): string {
 }
 
 /** Shared card frame: a heading line, then the card's figure, then a footnote. */
-function Frame({ kicker, children, foot }: { kicker: ReactNode; children: ReactNode; foot?: ReactNode }) {
+export function Frame({ kicker, children, foot }: { kicker: ReactNode; children: ReactNode; foot?: ReactNode }) {
   return (
     <div className="flex h-full flex-col justify-between gap-[4cqw] p-[7cqw] pt-[20cqw]">
       <h2 className="display text-[9.5cqw] leading-[1] font-bold [text-wrap:balance]">{kicker}</h2>
@@ -102,7 +116,7 @@ function Frame({ kicker, children, foot }: { kicker: ReactNode; children: ReactN
   );
 }
 
-function Mini({ value, label }: { value: ReactNode; label: string }) {
+export function Mini({ value, label }: { value: ReactNode; label: string }) {
   return (
     <div>
       <div className="display tabular text-[11cqw]">{value}</div>
@@ -148,7 +162,7 @@ export function buildCards(w: Wrap): CardDef[] {
         <div>
           <div className="display animate-rise text-[30cqw] text-vermilion">{w.year}</div>
           <p className="mt-[2cqw] text-[5.4cqw] leading-tight font-semibold">
-            {name}, your year in code is ready{w.organization ? ` at ${w.organization}` : ""}.
+            {name}, your year{w.project ? ` on ${w.project}` : " in code"} is ready{w.organization ? ` at ${w.organization}` : ""}.
           </p>
         </div>
       </div>
