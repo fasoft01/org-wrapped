@@ -67,6 +67,7 @@ openssl rand -base64 32   # paste as SESSION_SECRET
 | `PRODUCTION_BRANCHES`, `DEV_BRANCHES`           | no                | Branch names meaning production and development, in priority order. Defaults: `production,prod,main,master` and `dev,develop,development,staging`.                                                                                 |
 | `NEXT_PUBLIC_REPO_URL`                          | no                | Repo link on the landing page. Set at build time.                                                                                                                                                                                  |
 | `GITHUB_PUBLIC_TOKEN`                           | no                | Turns on username lookups (`/u/<username>`, no sign-in). Must be a classic token with **no scopes**, so it only reads public data; the app checks this and refuses anything else. Lookups are rate limited and cached for an hour. |
+| `FEATURED_PROFILES`                             | no                | Comma-separated usernames for the landing page's avatar wall and featured cards (public data only; needs `GITHUB_PUBLIC_TOKEN`). Featured lookups don't count against a visitor's limit.                                           |
 | `GITHUB_TOKEN`                                  | dev only          | A personal access token to skip OAuth locally. Ignored in production.                                                                                                                                                              |
 
 ### 3. Run

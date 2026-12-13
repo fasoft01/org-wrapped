@@ -108,6 +108,9 @@ body {
     transform: translateX(-50%);
   }
 }
+.marquee-reverse {
+  animation: marquee 48s linear infinite reverse;
+}
 .marquee {
   animation: marquee 40s linear infinite;
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { VersusForm } from "../versus-form";
+import { Featured } from "./featured";
 import { UsernameForm } from "./username-form";
 import type { ReactNode } from "react";
 import { AUTHOR, DEPLOY_VERCEL_URL, REPO_URL } from "@/lib/site";
@@ -18,7 +19,7 @@ const SIGN_IN_ERRORS: Record<string, string> = {
 };
 
 /** The public face of a deployment: what this is, a live demo, and how to host your own. */
-export function Landing({ error, setupError }: { error?: string; setupError?: string }) {
+export function Landing({ error, setupError, featured = [] }: { error?: string; setupError?: string; featured?: string[] }) {
   return (
     <div className="flex min-h-dvh flex-col">
       {setupError && (
@@ -32,6 +33,7 @@ export function Landing({ error, setupError }: { error?: string; setupError?: st
         <Hero error={error} />
         <HeadToHead />
         <NicknameMarquee />
+        <Featured logins={featured} />
         <Features />
         <HowItWorks />
         <SelfHost />

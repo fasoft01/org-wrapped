@@ -1,5 +1,6 @@
 import "server-only";
 import { DEFAULT_BRANCH_NAMES, type BranchNames } from "./wrap/branches";
+import { isValidLogin } from "./github/validate";
 import { DEFAULT_SCHEDULE, type WorkSchedule } from "./wrap/types";
 
 /**
@@ -26,6 +27,8 @@ export interface AppConfig {
    * no scopes, so it can only ever read public data; checked before first use.
    */
   publicToken: string | null;
+  /** Usernames shown on the landing page (avatar wall and featured cards). Lowercase. */
+  featuredProfiles: string[];
 }
 
 export class ConfigError extends Error {}
@@ -70,6 +73,9 @@ export function getConfig(): AppConfig {
     },
     devToken,
     publicToken: env.GITHUB_PUBLIC_TOKEN?.trim() || null,
+    featuredProfiles: [
+      ...new Set((list(env.FEATURED_PROFILES) ?? []).map((l) => l.replace(/^@/, "").toLowerCase()).filter(isValidLogin)),
+    ].slice(0, 24),
   };
   return cached;
 }

@@ -8,7 +8,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Avatar, Panel } from "@/components/ui";
 import { getSession, type Session } from "@/lib/auth/session";
 import { ConfigError } from "@/lib/config";
-import { getViewer, getViewerOrgs } from "@/lib/data";
+import { getFeatured, getViewer, getViewerOrgs } from "@/lib/data";
 import { guarded } from "@/lib/guard";
 
 export default function HomePage(props: PageProps<"/">) {
@@ -28,7 +28,11 @@ async function Home({ searchParams }: { searchParams: PageProps<"/">["searchPara
     throw error;
   }
   const { error } = await searchParams;
-  return session ? guarded(() => SignedIn({ session })) : <Landing error={typeof error === "string" ? error : undefined} />;
+  return session ? (
+    guarded(() => SignedIn({ session }))
+  ) : (
+    <Landing error={typeof error === "string" ? error : undefined} featured={getFeatured()} />
+  );
 }
 
 async function SignedIn({ session }: { session: Session }) {

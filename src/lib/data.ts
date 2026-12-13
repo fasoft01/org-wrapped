@@ -237,15 +237,24 @@ function publicTokenIsSafe(token: string): Promise<boolean> {
 
 /** Anyone's wrap from public GitHub activity, by username, without signing in. */
 export async function getPublicWrap(login: string, year: number, visitor: string): Promise<Wrap> {
-  const { publicToken, schedule, branches } = getConfig();
+  const { publicToken, schedule, branches, featuredProfiles } = getConfig();
   if (!publicToken || !(await publicTokenIsSafe(publicToken))) throw new AccessError("lookup-off");
 
   const key = `public:${login.toLowerCase()}:${year}`;
+  // The landing page shows featured people to everyone: they must not use up a visitor's allowance.
+  const featured = featuredProfiles.includes(login.toLowerCase());
   if (!isCached(key)) {
-    if (!allow(`visitor:${visitor}`, LOOKUPS_PER_VISITOR.limit, LOOKUPS_PER_VISITOR.windowMs)) throw new AccessError("lookup-busy");
+    if (!featured && !allow(`visitor:${visitor}`, LOOKUPS_PER_VISITOR.limit, LOOKUPS_PER_VISITOR.windowMs))
+      throw new AccessError("lookup-busy");
     if (!allow("all", LOOKUPS_OVERALL.limit, LOOKUPS_OVERALL.windowMs)) throw new AccessError("lookup-busy");
   }
   const raw = await cached(key, 60 * MINUTE, () => fetchActivity(publicToken, login, year, null, branches));
   if (!raw) throw new AccessError("user-not-found");
   return computeWrap(raw, { schedule, branches, today: new Date().toISOString().slice(0, 10) });
+}
+
+/** Who the landing page features, when username lookups are on. */
+export function getFeatured(): string[] {
+  const { publicToken, featuredProfiles } = getConfig();
+  return publicToken ? featuredProfiles : [];
 }
