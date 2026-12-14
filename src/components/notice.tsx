@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LogoMark } from "./brand";
 import type { AccessDenial } from "@/lib/data";
+import { getConfig } from "@/lib/config";
 import { GitHubError } from "@/lib/github/client";
 
 const DENIALS: Record<AccessDenial, { title: string; body: string; action?: { href: string; label: string } }> = {
@@ -15,7 +16,8 @@ const DENIALS: Record<AccessDenial, { title: string; body: string; action?: { hr
   },
   "org-not-found": {
     title: "We can't see that organization",
-    body: "It may not exist, or it restricts third-party apps. An org owner can approve this app under Settings → Third-party access on GitHub.",
+    body: "Check the name. If it's right, the organization probably hasn't approved Org Wrapped yet: open the app's access page on GitHub and click Grant (owners) or Request (members) next to it.",
+    action: { href: "github-app-access", label: "Approve on GitHub" },
   },
   "not-a-member": { title: "You're not a member of this organization", body: "Only members can open its wraps and dashboard." },
   "admins-only": {
@@ -63,8 +65,15 @@ export function Notice({ title, body, action }: { title: string; body: string; a
   );
 }
 
+/** This app's own access page in the person's GitHub settings, where organizations are granted or requested. */
+function appAccessUrl(): string {
+  return `https://github.com/settings/connections/applications/${encodeURIComponent(getConfig().githubClientId)}`;
+}
+
 export function DeniedNotice({ reason }: { reason: AccessDenial }) {
-  return <Notice {...DENIALS[reason]} />;
+  const denial = DENIALS[reason];
+  const action = denial.action?.href === "github-app-access" ? { ...denial.action, href: appAccessUrl() } : denial.action;
+  return <Notice {...denial} action={action} />;
 }
 
 export function GitHubErrorNotice({ error }: { error: GitHubError }) {
@@ -82,6 +91,14 @@ export function GitHubErrorNotice({ error }: { error: GitHubError }) {
         <Notice
           title="GitHub needs a breather"
           body={`The API rate limit was reached${error.resetAt ? `; it resets at ${error.resetAt.toUTCString().slice(17, 22)} UTC` : ""}. Wraps already opened stay cached, so try again shortly.`}
+        />
+      );
+    case "restricted":
+      return (
+        <Notice
+          title="Your organization hasn't approved Org Wrapped yet"
+          body="Organizations on GitHub decide which apps may read their data. Open Org Wrapped's access page on GitHub and, next to your organization, click Grant if you're an owner or Request if you're not (an owner then gets an email). Come back once it's approved."
+          action={{ href: appAccessUrl(), label: "Approve on GitHub" }}
         />
       );
     case "sso":

@@ -2,7 +2,10 @@ import "server-only";
 
 const ENDPOINT = "https://api.github.com/graphql";
 
-export type GitHubErrorKind = "unauthorized" | "rate-limited" | "sso" | "forbidden" | "not-found" | "unknown";
+export type GitHubErrorKind = "unauthorized" | "rate-limited" | "sso" | "restricted" | "forbidden" | "not-found" | "unknown";
+
+/** GitHub's wording when an organization hasn't approved this OAuth app yet. */
+const ORG_RESTRICTED = /OAuth App access restrictions/i;
 
 /** A GitHub failure translated into something the UI can explain. */
 export class GitHubError extends Error {
@@ -59,6 +62,7 @@ export async function graphql<T>(token: string, query: string, variables: Record
     const first = body.errors[0];
     if (first.type === "RATE_LIMITED") throw new GitHubError("rate-limited", "GitHub's API rate limit was reached.");
     if (first.type === "NOT_FOUND") throw new GitHubError("not-found", first.message);
+    if (ORG_RESTRICTED.test(first.message)) throw new GitHubError("restricted", first.message);
     if (first.type === "FORBIDDEN") throw new GitHubError("forbidden", first.message);
     throw new GitHubError("unknown", first.message);
   }

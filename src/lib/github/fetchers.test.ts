@@ -131,3 +131,26 @@ describe("fetchActivity when GitHub answers oddly", async () => {
     await expect(fetchActivity("token", "ada", 2026, null)).rejects.toMatchObject({ kind: "unauthorized" });
   });
 });
+
+describe("organization access restrictions", async () => {
+  const { graphql } = await import("./client");
+
+  it("are told apart from other refusals, so people get the way to approve the app", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        json({
+          data: null,
+          errors: [
+            {
+              type: "FORBIDDEN",
+              message:
+                "Although you appear to have the correct authorization credentials, the `dokumazw` organization has enabled OAuth App access restrictions.",
+            },
+          ],
+        }),
+      ),
+    );
+    await expect(graphql("token", "query Organization { x }")).rejects.toMatchObject({ kind: "restricted" });
+  });
+});
