@@ -6,12 +6,27 @@ Please don't open a public issue. Use GitHub's **Report a vulnerability** button
 
 ## What the app has access to
 
+### With a GitHub App (recommended; `GITHUB_APP_SLUG` set)
+
+Read-only permissions that GitHub itself enforces: the app cannot push, delete, comment or change settings anywhere.
+
+| Permission                       | Why                                                                                                   |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Repository → Contents: read      | Commit history (dates, counts, branches). GitHub bundles file access here; the app never reads files. |
+| Repository → Metadata: read      | Repository names and languages (granted to every GitHub App).                                         |
+| Repository → Pull requests: read | Pull requests and reviews.                                                                            |
+| Organization → Members: read     | Who is in the organization, for team leaderboards.                                                    |
+
+Each organization installs the app and chooses which repositories it may read; an owner can narrow or remove that at any time. A person's token only reaches what both they and the installation can.
+
+### With an OAuth app
+
 | Sign-in      | Scopes                    | Why                                                                                                                                                                           |
 | ------------ | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Personal     | `read:user`               | Your profile and contribution totals.                                                                                                                                         |
 | Organization | `read:user read:org repo` | `read:org` lists organizations and members. `repo` is the only scope GitHub offers for reading private repository history; it also allows writes, which this app never makes. |
 
-The token is used only for `POST https://api.github.com/graphql` with read queries, all of which are in `src/lib/github/queries.ts`.
+The token is used only for read requests: `POST https://api.github.com/graphql` with the queries in `src/lib/github/queries.ts`, and three REST reads in `src/lib/github/fetchers.ts` (a user's public organizations, the app's installations visible to the user, and the API root to check the lookup token).
 
 ## How data is handled
 

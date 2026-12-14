@@ -8,6 +8,7 @@ import {
   fetchActivity,
   fetchOrganization,
   fetchOrgRepositories,
+  fetchAppInstallations,
   fetchPublicOrgs,
   fetchProjectActivity,
   fetchTeamStats,
@@ -60,9 +61,11 @@ export function getViewer(session: Session): Promise<Viewer> {
 
 /** Organizations the viewer belongs to that this deployment allows. */
 export async function getViewerOrgs(session: Session) {
-  const { allowedOrgs } = getConfig();
-  const viewer = await getViewer(session);
-  return viewer.organizations.filter((o) => !allowedOrgs || allowedOrgs.includes(o.login.toLowerCase()));
+  const { allowedOrgs, githubApp } = getConfig();
+  const orgs = githubApp
+    ? await cached(`${ns(session)}:installations`, 5 * MINUTE, () => fetchAppInstallations(session.token))
+    : (await getViewer(session)).organizations;
+  return orgs.filter((o) => !allowedOrgs || allowedOrgs.includes(o.login.toLowerCase()));
 }
 
 export interface OrgAccess {

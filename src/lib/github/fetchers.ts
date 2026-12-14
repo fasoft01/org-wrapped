@@ -847,3 +847,21 @@ export async function fetchPublicOrgs(token: string, login: string): Promise<Pub
   const orgs = (await response.json()) as { login: string; avatar_url: string }[];
   return orgs.map((o) => ({ login: o.login, avatarUrl: o.avatar_url }));
 }
+
+/**
+ * Organizations that installed this GitHub App and that the signed-in person can see.
+ * With a GitHub App this is the honest list: an organization the app isn't installed
+ * in can't be read at all.
+ */
+export async function fetchAppInstallations(token: string): Promise<ViewerOrg[]> {
+  const response = await fetch("https://api.github.com/user/installations?per_page=100", {
+    headers: { Authorization: `bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "org-wrapped" },
+    cache: "no-store",
+  });
+  if (response.status === 401) throw new GitHubError("unauthorized", "Your GitHub session expired. Sign in again.");
+  if (!response.ok) throw new GitHubError("unknown", `GitHub returned ${response.status}.`);
+  const body = (await response.json()) as { installations: { account: { login: string; avatar_url: string; type: string } | null }[] };
+  return body.installations
+    .filter((i) => i.account?.type === "Organization")
+    .map((i) => ({ login: i.account!.login, name: null, avatarUrl: i.account!.avatar_url, viewerCanAdminister: false }));
+}

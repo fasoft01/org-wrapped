@@ -26,9 +26,11 @@ interface Props {
 }
 
 export interface TeamInvite {
-  /** Organizations they show publicly; empty for a general "on a team?" invite. */
+  /** Organizations to name; empty for a general "on a team?" invite. */
   orgs: { login: string; avatarUrl: string }[];
   href: string;
+  /** "unlock": sign in with organization access. "open": the team view is ready. "add": the org hasn't added the app. */
+  kind?: "unlock" | "open" | "add";
 }
 
 const HOLD_TO_PAUSE_MS = 220;
@@ -459,12 +461,18 @@ function InviteCard({ invite }: { invite: TeamInvite }) {
       <span className="min-w-0 flex-1 text-left text-[3.4cqw] leading-snug">
         <span className="block font-semibold">
           {invite.orgs.length > 0
-            ? `You're in ${named.join(" and ")}${more > 0 ? ` and ${more} more` : ""} on GitHub`
+            ? `${invite.kind === "open" ? "Your team view at" : "You're in"} ${named.join(" and ")}${more > 0 ? ` and ${more} more` : ""}${invite.kind === "open" ? " is ready" : " on GitHub"}`
             : "On a team on GitHub?"}
         </span>
-        <span className="block text-paper/70">See your team&apos;s leaderboard and where you rank.</span>
+        <span className="block text-paper/70">
+          {invite.kind === "add"
+            ? "Add Org Wrapped to see your team's leaderboard and your rank."
+            : "See your team's leaderboard and where you rank."}
+        </span>
       </span>
-      <span className="shrink-0 rounded-full bg-sun px-[3cqw] py-[1.5cqw] text-[3.2cqw] font-bold text-ink">Unlock →</span>
+      <span className="shrink-0 rounded-full bg-sun px-[3cqw] py-[1.5cqw] text-[3.2cqw] font-bold text-ink">
+        {invite.kind === "open" ? "Open →" : invite.kind === "add" ? "Add →" : "Unlock →"}
+      </span>
     </a>
   );
 }

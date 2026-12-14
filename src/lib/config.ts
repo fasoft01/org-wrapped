@@ -27,6 +27,11 @@ export interface AppConfig {
    * no scopes, so it can only ever read public data; checked before first use.
    */
   publicToken: string | null;
+  /**
+   * Set when sign-in uses a GitHub App (GITHUB_APP_SLUG) rather than an OAuth app:
+   * read-only permissions that GitHub enforces, granted per organization by installing it.
+   */
+  githubApp: { slug: string; installUrl: string } | null;
   /** Usernames shown on the landing page (avatar wall and featured cards). Lowercase. */
   featuredProfiles: string[];
 }
@@ -73,6 +78,7 @@ export function getConfig(): AppConfig {
     },
     devToken,
     publicToken: env.GITHUB_PUBLIC_TOKEN?.trim() || null,
+    githubApp: githubApp(env.GITHUB_APP_SLUG),
     featuredProfiles: [
       ...new Set((list(env.FEATURED_PROFILES) ?? []).map((l) => l.replace(/^@/, "").toLowerCase()).filter(isValidLogin)),
     ].slice(0, 24),
@@ -103,4 +109,13 @@ function parseSchedule(env: NodeJS.ProcessEnv): WorkSchedule {
     endHour: endHour > startHour ? endHour : DEFAULT_SCHEDULE.endHour,
     workDays: workDays?.length ? workDays : DEFAULT_SCHEDULE.workDays,
   };
+}
+
+/** The GitHub App's URL name, as in github.com/apps/<slug>. */
+function githubApp(value: string | undefined): AppConfig["githubApp"] {
+  const slug = value?.trim().toLowerCase();
+  if (!slug) return null;
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(slug))
+    throw new ConfigError("GITHUB_APP_SLUG must be the app's URL name, as in github.com/apps/<slug>.");
+  return { slug, installUrl: `https://github.com/apps/${slug}/installations/new` };
 }

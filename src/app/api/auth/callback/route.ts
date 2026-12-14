@@ -45,7 +45,8 @@ export async function GET(request: NextRequest) {
 
   // Trust what GitHub actually granted, not what was asked for: people can untick scopes.
   const granted = (body.scope ?? "").split(/[\s,]+/);
-  const access = granted.includes("repo") && granted.includes("read:org") ? "org" : "personal";
+  // A GitHub App has no scopes: it reaches whatever organizations installed it, so every sign-in is "org".
+  const access = config.githubApp || (granted.includes("repo") && granted.includes("read:org")) ? "org" : "personal";
 
   await startSession({ token: body.access_token, login: viewer.login, name: viewer.name, avatarUrl: viewer.avatarUrl, access });
   return NextResponse.redirect(new URL(safeNext(next) ?? (access === "personal" ? "/me" : "/"), origin));

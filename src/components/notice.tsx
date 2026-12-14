@@ -65,9 +65,13 @@ export function Notice({ title, body, action }: { title: string; body: string; a
   );
 }
 
-/** This app's own access page in the person's GitHub settings, where organizations are granted or requested. */
+/**
+ * Where an organization lets the app in: a GitHub App's install page, or an OAuth app's
+ * access page in the person's GitHub settings (Grant / Request per organization).
+ */
 function appAccessUrl(): string {
-  return `https://github.com/settings/connections/applications/${encodeURIComponent(getConfig().githubClientId)}`;
+  const { githubApp, githubClientId } = getConfig();
+  return githubApp?.installUrl ?? `https://github.com/settings/connections/applications/${encodeURIComponent(githubClientId)}`;
 }
 
 export function DeniedNotice({ reason }: { reason: AccessDenial }) {
@@ -94,7 +98,13 @@ export function GitHubErrorNotice({ error }: { error: GitHubError }) {
         />
       );
     case "restricted":
-      return (
+      return getConfig().githubApp ? (
+        <Notice
+          title="Org Wrapped isn't added to this organization yet"
+          body="Organizations choose which repositories Org Wrapped may read, read-only. An owner adds it in a minute from GitHub; members can ask an owner to. Once it's added, come back and it opens."
+          action={{ href: appAccessUrl(), label: "Add Org Wrapped on GitHub" }}
+        />
+      ) : (
         <Notice
           title="Your organization hasn't approved Org Wrapped yet"
           body="Organizations on GitHub decide which apps may read their data. Open Org Wrapped's access page on GitHub and, next to your organization, click Grant if you're an owner or Request if you're not (an owner then gets an email). Come back once it's approved."

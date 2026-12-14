@@ -7,7 +7,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Avatar, Panel } from "@/components/ui";
 import { getSession, type Session } from "@/lib/auth/session";
-import { ConfigError } from "@/lib/config";
+import { ConfigError, getConfig } from "@/lib/config";
 import { getFeatured, getViewer, getViewerOrgs } from "@/lib/data";
 import { guarded } from "@/lib/guard";
 
@@ -38,6 +38,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/">["searchPara
 async function SignedIn({ session }: { session: Session }) {
   if (session.access === "personal") return PersonalHome({ session });
   const [viewer, orgs] = await Promise.all([getViewer(session), getViewerOrgs(session)]);
+  const { githubApp } = getConfig();
   return (
     <>
       <SiteHeader session={session} viewer={viewer} />
@@ -60,10 +61,25 @@ async function SignedIn({ session }: { session: Session }) {
         {orgs.length === 0 ? (
           <Panel className="p-8">
             <h2 className="display text-3xl">No organizations yet</h2>
-            <p className="mt-2 text-[var(--muted)]">
-              You&apos;re not a member of any organization this deployment allows, or the organization hasn&apos;t approved this app. Org
-              owners can approve it on GitHub under Settings → Third-party access.
-            </p>
+            {githubApp ? (
+              <>
+                <p className="mt-2 text-[var(--muted)]">
+                  None of your organizations has added Org Wrapped yet. An owner adds it in a minute and chooses which repositories it may
+                  read, read-only. Members can ask an owner to.
+                </p>
+                <a
+                  href={githubApp.installUrl}
+                  className="mt-5 inline-flex h-12 items-center rounded-full bg-[var(--fg)] px-6 font-semibold text-[var(--bg)]"
+                >
+                  Add Org Wrapped to an organization
+                </a>
+              </>
+            ) : (
+              <p className="mt-2 text-[var(--muted)]">
+                You&apos;re not a member of any organization this deployment allows, or the organization hasn&apos;t approved this app. Org
+                owners can approve it on GitHub under Settings → Third-party access.
+              </p>
+            )}
           </Panel>
         ) : (
           <>
@@ -76,7 +92,9 @@ async function SignedIn({ session }: { session: Session }) {
                       <Avatar src={org.avatarUrl} alt="" size={48} className="rounded-xl" />
                       <div>
                         <div className="font-semibold">{org.name ?? org.login}</div>
-                        <div className="text-sm text-[var(--muted)]">{org.viewerCanAdminister ? "Owner" : "Member"}</div>
+                        <div className="text-sm text-[var(--muted)]">
+                          {githubApp ? "Org Wrapped added" : org.viewerCanAdminister ? "Owner" : "Member"}
+                        </div>
                       </div>
                     </div>
                     <div className="mt-auto flex flex-wrap gap-2">

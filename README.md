@@ -36,16 +36,31 @@ Created by **Fasoft (Farai Matsika)**
 
 ## Self-hosting
 
-You need Node 20.9+ (or Docker) and a GitHub OAuth app.
+You need Node 20.9+ (or Docker) and a GitHub App (recommended) or an OAuth app.
 
-### 1. Create a GitHub OAuth app
+### 1a. Create a GitHub App (recommended: read-only, enforced by GitHub)
+
+Go to **GitHub → Settings → Developer settings → GitHub Apps → New GitHub App** (or your organization's settings, so the app belongs to the org).
+
+- **Homepage URL:** your deployment URL, e.g. `https://wrapped.example.com`
+- **Callback URL:** `https://wrapped.example.com/api/auth/callback`; tick **Request user authorization (OAuth) during installation**
+- **Expire user authorization tokens:** on (tokens last 8 hours, like the session)
+- **Webhook:** untick **Active** (the app needs no events)
+- **Permissions**, all **Read-only**:
+  - Repository → **Contents** (commit history: dates and counts; the app never reads files), **Metadata** (automatic), **Pull requests**
+  - Organization → **Members** (team leaderboards)
+- **Where can this GitHub App be installed?** Any account, or only yours for a private deployment
+
+Copy the client ID, generate a client secret, and note the app's URL name (`github.com/apps/<slug>`) for `GITHUB_APP_SLUG`. Organizations then **install** the app and choose which repositories it may read; members sign in once.
+
+### 1b. Or create a GitHub OAuth app
 
 Go to **GitHub → Settings → Developer settings → OAuth Apps → New OAuth App** (or use your organization's settings so the app belongs to the org).
 
 - **Homepage URL:** your deployment URL, e.g. `https://wrapped.example.com`
 - **Authorization callback URL:** `https://wrapped.example.com/api/auth/callback`
 
-Copy the client ID and generate a client secret.
+Copy the client ID and generate a client secret. OAuth apps can't read private history without the `repo` scope, which also allows writes; prefer the GitHub App.
 
 > If your organization restricts third-party apps, an owner approves the app once under **Organization settings → Third-party access**.
 
@@ -66,6 +81,7 @@ openssl rand -base64 32   # paste as SESSION_SECRET
 | `WORK_START_HOUR`, `WORK_END_HOUR`, `WORK_DAYS` | no                | Working hours for "after hours". Default 8–18, Monday to Friday.                                                                                                                                                                   |
 | `PRODUCTION_BRANCHES`, `DEV_BRANCHES`           | no                | Branch names meaning production and development, in priority order. Defaults: `production,prod,main,master` and `dev,develop,development,staging`.                                                                                 |
 | `NEXT_PUBLIC_REPO_URL`                          | no                | Repo link on the landing page. Set at build time.                                                                                                                                                                                  |
+| `GITHUB_APP_SLUG`                               | with a GitHub App | The app's URL name (`github.com/apps/<slug>`). Switches sign-in to the GitHub App: no scopes, read-only permissions, and organizations listed from where the app is installed.                                                     |
 | `GITHUB_PUBLIC_TOKEN`                           | no                | Turns on username lookups (`/u/<username>`, no sign-in). Must be a classic token with **no scopes**, so it only reads public data; the app checks this and refuses anything else. Lookups are rate limited and cached for an hour. |
 | `FEATURED_PROFILES`                             | no                | Comma-separated usernames for the landing page's avatar wall and featured cards (public data only; needs `GITHUB_PUBLIC_TOKEN`). Featured lookups don't count against a visitor's limit.                                           |
 | `GITHUB_TOKEN`                                  | dev only          | A personal access token to skip OAuth locally. Ignored in production.                                                                                                                                                              |

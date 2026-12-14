@@ -4,8 +4,11 @@ const ENDPOINT = "https://api.github.com/graphql";
 
 export type GitHubErrorKind = "unauthorized" | "rate-limited" | "sso" | "restricted" | "forbidden" | "not-found" | "unknown";
 
-/** GitHub's wording when an organization hasn't approved this OAuth app yet. */
-const ORG_RESTRICTED = /OAuth App access restrictions/i;
+/**
+ * GitHub's wording when an organization hasn't let this app in: an OAuth app it hasn't
+ * approved, or a GitHub App it hasn't installed (or not on that repository).
+ */
+const ORG_RESTRICTED = /OAuth App access restrictions|not accessible by integration/i;
 
 /** A GitHub failure translated into something the UI can explain. */
 export class GitHubError extends Error {

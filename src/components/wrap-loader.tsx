@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth/session";
-import { getProjectWrap, getTeamInvite, getViewer, getWrap } from "@/lib/data";
+import { getSession, type Session } from "@/lib/auth/session";
+import { getConfig } from "@/lib/config";
+import { getProjectWrap, getTeamInvite, getViewer, getViewerOrgs, getWrap } from "@/lib/data";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
 import { signInPath } from "@/lib/auth/return-to";
 import { projectPath } from "@/lib/wrap/projects";
 import { Loader, WRAP_STEPS } from "./loader";
 import { DeniedNotice } from "./notice";
-import { WrapStory } from "./wrap/story";
+import { WrapStory, type TeamInvite } from "./wrap/story";
 
 /** Shared by /me and /org/[org]/[login]: resolves who and which year, then plays the story. */
 export async function WrapLoader({
@@ -48,17 +49,29 @@ export async function WrapLoader({
       }
 
       const { wrap } = await getWrap(session, org, who, year);
-      // Signed in personally, looking at their own year: invite them to see their team rank too.
-      const teamInvite =
-        !org && session.access === "personal" && !session.isDevToken
-          ? { orgs: await getTeamInvite(session), href: signInPath("/", "org") }
-          : undefined;
+      // Their own year, outside any organization: point them at their team view.
+      const teamInvite = !org && !session.isDevToken && who === (await getViewer(session)).login ? await inviteFor(session) : undefined;
 
       const base = org ? `/api/card/${encodeURIComponent(org)}/${encodeURIComponent(who)}` : "/api/card/me";
       return <WrapStory wrap={wrap} backHref={org ? `/org/${org}` : "/"} imageHref={`${base}?year=${year}`} teamInvite={teamInvite} />;
     },
     { path, mode },
   );
+}
+
+/**
+ * The cover's team invite. OAuth app: a personal sign-in is offered organization access.
+ * GitHub App: organizations that added it open directly; otherwise, the person's public
+ * organizations are invited to add it.
+ */
+async function inviteFor(session: Session): Promise<TeamInvite | undefined> {
+  const { githubApp } = getConfig();
+  if (!githubApp) {
+    return session.access === "personal" ? { orgs: await getTeamInvite(session), href: signInPath("/", "org"), kind: "unlock" } : undefined;
+  }
+  const installed = await getViewerOrgs(session).catch(() => []);
+  if (installed.length > 0) return { orgs: installed, href: installed.length === 1 ? `/org/${installed[0].login}` : "/", kind: "open" };
+  return { orgs: await getTeamInvite(session), href: githubApp.installUrl, kind: "add" };
 }
 
 export function WrapSkeleton() {

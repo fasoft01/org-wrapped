@@ -42,7 +42,8 @@ export async function GET(request: NextRequest) {
   const authorize = new URL("https://github.com/login/oauth/authorize");
   authorize.searchParams.set("client_id", config.githubClientId);
   authorize.searchParams.set("redirect_uri", `${origin}/api/auth/callback`);
-  authorize.searchParams.set("scope", SCOPES[mode].join(" "));
+  // A GitHub App's permissions are fixed in its settings (read-only); only an OAuth app asks for scopes.
+  if (!config.githubApp) authorize.searchParams.set("scope", SCOPES[mode].join(" "));
   authorize.searchParams.set("state", state);
   // `?switch=1`: GitHub shows its account picker instead of reusing the browser's current account,
   // so someone with a personal and a work account can choose.
