@@ -1,4 +1,5 @@
 import "server-only";
+import { locate } from "./timezone";
 import { RANGES, isKind, type ActivityEvent, type Device, type Range } from "./types";
 
 /**
@@ -35,7 +36,7 @@ export function posthogConfig(env: Record<string, string | undefined> = process.
 export async function capture(
   config: PostHogConfig,
   visitor: string,
-  props: { kind: string; device: Device; source: string; ip: string },
+  props: { kind: string; device: Device; source: string; ip: string; timeZone?: string | null },
 ): Promise<void> {
   const response = await fetch(`${config.ingestHost}/i/v0/e/`, {
     method: "POST",
@@ -49,6 +50,7 @@ export async function capture(
         kind: props.kind,
         device: props.device,
         source: props.source,
+        time_zone: props.timeZone ?? null,
         $ip: props.ip,
         $process_person_profile: false,
         $lib: "org-wrapped-server",
@@ -82,7 +84,7 @@ export async function queryEvents(config: PostHogConfig, range: Range): Promise<
   const query = `
     SELECT timestamp, distinct_id, properties.kind, properties.device, properties.source,
            properties.$geoip_city_name, properties.$geoip_country_code, properties.$geoip_country_name,
-           properties.$geoip_latitude, properties.$geoip_longitude
+           properties.$geoip_latitude, properties.$geoip_longitude, properties.time_zone
     FROM events
     WHERE event = '${EVENT}' AND timestamp > now() - toIntervalMinute(${minutes})
     ORDER BY timestamp DESC
@@ -98,7 +100,7 @@ export async function queryEvents(config: PostHogConfig, range: Range): Promise<
   const body = (await response.json()) as { results?: unknown[][] };
   const rows = Array.isArray(body.results) ? body.results : [];
   const events = rows.flatMap((row): ActivityEvent[] => {
-    const [at, visitor, kind, device, source, city, country, countryName, lat, lon] = row;
+    const [at, visitor, kind, device, source, city, country, countryName, lat, lon, zone] = row;
     const when = str(at);
     const who = str(visitor);
     if (!when || !who || !isKind(kind)) return [];
@@ -110,11 +112,10 @@ export async function queryEvents(config: PostHogConfig, range: Range): Promise<
         kind,
         device: DEVICES.includes(device as Device) ? (device as Device) : "Desktop",
         source: str(source) ?? "Direct",
-        city: str(city),
-        country: str(country)?.toUpperCase() ?? null,
-        countryName: str(countryName),
-        lat: num(lat),
-        lon: num(lon),
+        ...locate(
+          { city: str(city), country: str(country)?.toUpperCase() ?? null, countryName: str(countryName), lat: num(lat), lon: num(lon) },
+          str(zone),
+        ),
       },
     ];
   });

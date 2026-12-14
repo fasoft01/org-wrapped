@@ -34,6 +34,7 @@ describe("queryEvents", () => {
           ["2026-12-14T10:00:00Z", "v_0123456789abcdef01234567", "year", "Phone", "GitHub", "Harare", "zw", "Zimbabwe", -17.83, "31.05"],
           ["2026-12-14T09:00:00Z", "v_x", "something-else", "Phone", "GitHub", null, null, null, null, null],
           ["2026-12-14T08:00:00Z", "v_y", "demo", "Fridge", null, null, null, null, null, null],
+          ["2026-12-14T07:00:00Z", "v_z", "demo", "Phone", null, "Johannesburg", "ZA", "South Africa", -26.2, 28.04, "Africa/Harare"],
         ],
       }),
     );
@@ -66,6 +67,19 @@ describe("queryEvents", () => {
         lat: null,
         lon: null,
       },
+      // GeoIP said Johannesburg; the phone's time zone says Zimbabwe, and wins.
+      {
+        at: "2026-12-14T07:00:00.000Z",
+        visitor: "v_z",
+        kind: "demo",
+        device: "Phone",
+        source: "Direct",
+        city: null,
+        country: "ZW",
+        countryName: "Zimbabwe",
+        lat: -17.83,
+        lon: 31.05,
+      },
     ]);
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -96,7 +110,13 @@ describe("capture", () => {
   it("sends the kind, device, source and IP for GeoIP, and nothing that names anyone", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    await capture(posthogConfig(ENV)!, "v_abc", { kind: "year", device: "Phone", source: "GitHub", ip: "203.0.113.7" });
+    await capture(posthogConfig(ENV)!, "v_abc", {
+      kind: "year",
+      device: "Phone",
+      source: "GitHub",
+      ip: "203.0.113.7",
+      timeZone: "Africa/Harare",
+    });
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://us.i.posthog.com/i/v0/e/");
@@ -106,6 +126,7 @@ describe("capture", () => {
       kind: "year",
       device: "Phone",
       source: "GitHub",
+      time_zone: "Africa/Harare",
       $ip: "203.0.113.7",
       $process_person_profile: false,
       $lib: "org-wrapped-server",

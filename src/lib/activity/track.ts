@@ -2,7 +2,8 @@ import type { Kind } from "./types";
 
 /**
  * Tells the live globe a wrap started. Fire-and-forget: sendBeacon survives the page
- * closing, and nothing about the wrap itself (whose, which org) is sent, only its kind.
+ * closing, and nothing about the wrap itself (whose, which org) is sent, only its kind
+ * and the device's time zone.
  */
 export function trackWrapStart(kind: Kind) {
   if (typeof window === "undefined") return;
@@ -12,6 +13,8 @@ export function trackWrapStart(kind: Kind) {
       kind,
       referrer: document.referrer,
       tag: params.get("ref") ?? params.get("utm_source") ?? "",
+      // Where the device thinks it is: corrects GeoIP when a network is registered abroad.
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? "",
     });
     const blob = new Blob([payload], { type: "application/json" });
     if (!navigator.sendBeacon?.("/api/activity", blob)) {

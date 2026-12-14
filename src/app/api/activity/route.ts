@@ -2,6 +2,7 @@ import { connection, NextResponse, type NextRequest } from "next/server";
 import { deviceOf, isBot, sourceOf } from "@/lib/activity/classify";
 import { capture, posthogConfig } from "@/lib/activity/posthog";
 import { anonymousVisitor, getSnapshot } from "@/lib/activity/server";
+import { isKnownTimeZone } from "@/lib/activity/timezone";
 import { isKind, isRange } from "@/lib/activity/types";
 import { allow } from "@/lib/rate-limit";
 import { visitorId } from "@/lib/visitor";
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
   // A story replayed in a loop is still one person: cap what one connection can add.
   if (!allow(`activity:${ip}`, 20, 10 * 60_000)) return done;
 
-  const body = (await request.json().catch(() => null)) as { kind?: unknown; referrer?: unknown; tag?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { kind?: unknown; referrer?: unknown; tag?: unknown; timeZone?: unknown } | null;
   if (!isKind(body?.kind)) return done;
   const referrer = typeof body.referrer === "string" ? body.referrer.slice(0, 500) : "";
   const tag = typeof body.tag === "string" ? body.tag : "";
@@ -44,6 +45,7 @@ export async function POST(request: NextRequest) {
       device: deviceOf(userAgent),
       source: sourceOf(referrer, tag, request.nextUrl.hostname),
       ip,
+      timeZone: isKnownTimeZone(body.timeZone) ? body.timeZone : null,
     });
   } catch (error) {
     console.error("live globe: PostHog capture failed", error);

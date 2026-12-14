@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "globe:dots": "node scripts/build-globe-dots.mjs"
+    "globe:dots": "node scripts/build-globe-dots.mjs",
+    "globe:timezones": "node scripts/build-timezones.mjs"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
