@@ -10,6 +10,8 @@ const jetbrains = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["lati
 export const metadata: Metadata = {
   title: { default: "Org Wrapped", template: "%s · Org Wrapped" },
   description: "Your team's year in code, wrapped. Self-hosted GitHub stats and year-in-review stories for your organization.",
+  // Proves ownership to Google Search Console (URL-prefix property), e.g. to ask for a Safe Browsing review.
+  ...(process.env.GOOGLE_SITE_VERIFICATION && { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }),
 };
 
 export const viewport: Viewport = {
