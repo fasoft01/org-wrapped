@@ -23,6 +23,12 @@ const BITRATE = 3_500_000;
  * MP4 especially) can take a moment to settle, and if they do, they settle on the title.
  */
 const SETTLE_FRAMES = 75;
+/**
+ * The closing card is held this long (1.5 s) after the story ends. Encoders,
+ * on phones especially, write the last moments late: stopping on the final frame
+ * cut the ending off. The hold also leaves time to read "Get yours at…".
+ */
+const TAIL_FRAMES = 45;
 
 const INK = "#121110";
 const PAPER = "#f6f2ea";
@@ -438,17 +444,19 @@ export async function recordReel(
   recorder.start(250);
   // Every frame moves the reel on by exactly 1/FPS, paced by a timer rather than
   // requestAnimationFrame (which pauses in background tabs). The same reel on every device.
-  const frames = Math.ceil(total * FPS) + SETTLE_FRAMES;
+  const frames = Math.ceil(total * FPS) + SETTLE_FRAMES + TAIL_FRAMES;
+  // Only Chromium's MP4 encoder needs the pause/resume nudge below; Safari can cut the video at a pause.
+  const nudge = format.extension === "mp4" && "userAgentData" in navigator;
   await new Promise<void>((resolve) => {
     let n = 0;
     let started = performance.now();
     const tick = () => {
       if (n < SETTLE_FRAMES) titleCard(g, fonts, wrap.user.login, wrap.year, avatar);
-      else drawAt((n - SETTLE_FRAMES) / FPS);
+      else drawAt(Math.min(total, (n - SETTLE_FRAMES) / FPS));
       canvasTrack.requestFrame();
       onProgress(Math.min(1, n / frames));
       if (++n > frames) return resolve();
-      if (n === SETTLE_FRAMES && recorder.state === "recording") {
+      if (nudge && n === SETTLE_FRAMES && recorder.state === "recording") {
         // A pause and resume once the title card has played flushes the encoder, which
         // otherwise (in Chromium's MP4 path) drops the first seconds of motion.
         recorder.pause();
@@ -464,6 +472,9 @@ export async function recordReel(
     };
     tick();
   });
+  // Ask for everything recorded so far, give the encoder a moment to hand it over, then stop.
+  recorder.requestData();
+  await new Promise((r) => setTimeout(r, 400));
   recorder.stop();
   await done;
   await music?.stop();
