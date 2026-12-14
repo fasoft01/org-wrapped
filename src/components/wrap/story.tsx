@@ -9,6 +9,7 @@ import type { Mood, Wrap } from "@/lib/wrap/types";
 import { HoloTilt } from "../effects/holo-tilt";
 import { CardStudio } from "./card-studio";
 import { buildCards, PALETTES, shareText, type CardDef } from "./cards";
+import { StoryMusic } from "./story-music";
 
 interface Props {
   wrap: Wrap;
@@ -71,6 +72,20 @@ export function StoryPlayer({
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const music = useRef<Soundtrack | null>(null);
+  const mutedRef = useRef(muted);
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+  // Lets a slide (the video recorder) silence the story's music while it plays its own.
+  const musicHold = useMemo(
+    () => ({
+      hold: () => {
+        music.current?.setMuted(true);
+        return () => music.current?.setMuted(mutedRef.current);
+      },
+    }),
+    [],
+  );
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
 
@@ -145,119 +160,121 @@ export function StoryPlayer({
   };
 
   return (
-    <div
-      className="story-stage fixed inset-0 z-50 flex items-center justify-center transition-colors duration-700"
-      style={{ background: card.palette.bg }}
-    >
-      {/* On larger screens the card colour is darkened around a framed portrait card; on phones the card bleeds into it. */}
-      <div className="absolute inset-0 hidden bg-black/35 sm:block" />
+    <StoryMusic.Provider value={musicHold}>
+      <div
+        className="story-stage fixed inset-0 z-50 flex items-center justify-center transition-colors duration-700"
+        style={{ background: card.palette.bg }}
+      >
+        {/* On larger screens the card colour is darkened around a framed portrait card; on phones the card bleeds into it. */}
+        <div className="absolute inset-0 hidden bg-black/35 sm:block" />
 
-      <div className={`relative flex flex-col ${paused ? "paused" : ""}`}>
-        <div
-          className="story-card @container relative touch-manipulation overflow-hidden select-none sm:shadow-2xl"
-          style={{ background: card.palette.bg, color: card.palette.fg }}
-          onPointerDown={started ? onPointerDown : undefined}
-          onPointerUp={started ? onPointerUp : undefined}
-          onPointerLeave={() => holdTimer.current && clearTimeout(holdTimer.current)}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          {/* Progress segments */}
-          <div className="absolute inset-x-[4cqw] top-[3.5cqw] z-10 flex gap-[1.2cqw]" aria-hidden="true">
-            {cards.map((c, i) => (
-              <div key={c.id} className="h-[0.9cqw] flex-1 overflow-hidden rounded-full" style={{ background: `${card.palette.fg}40` }}>
-                {i < index && <div className="h-full w-full" style={{ background: card.palette.fg }} />}
-                {i === index && started && (
-                  <div
-                    key={`${c.id}-${index}`}
-                    className={isLast ? "h-full w-full" : "segment-fill h-full w-full"}
-                    style={{ background: card.palette.fg, ["--duration" as string]: `${c.duration}ms` }}
-                    onAnimationEnd={() => !isLast && go(index + 1)}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-
-          {/* Top bar */}
-          <div className="absolute inset-x-[4cqw] top-[6.5cqw] z-10 flex items-center justify-between">
-            <div className="flex items-center gap-[2cqw] text-[3.6cqw] font-semibold">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={
-                  owner.avatarUrl.startsWith("data:")
-                    ? owner.avatarUrl
-                    : `${owner.avatarUrl}${owner.avatarUrl.includes("?") ? "&" : "?"}s=64`
-                }
-                alt=""
-                className="size-[7cqw] rounded-full"
-              />
-              {owner.label}
-            </div>
-            <div className="flex items-center gap-[1cqw]">
-              {started && (
-                <>
-                  <IconButton label={paused ? "Play" : "Pause"} onClick={() => setPaused((p) => !p)}>
-                    {paused ? <path d="M8 5v14l11-7z" /> : <path d="M7 5h4v14H7zM13 5h4v14h-4z" />}
-                  </IconButton>
-                  <IconButton label={muted ? "Turn music on" : "Mute music"} onClick={toggleMute}>
-                    {muted ? (
-                      <path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3 2.5-2.5-1-1-2.5 2.5L13 8.5l-1 1 2.5 2.5-2.5 2.5 1 1 2.5-2.5 2.5 2.5 1-1z" />
-                    ) : (
-                      <path d="M4 9v6h4l5 4V5L8 9H4zm11.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM13 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" />
-                    )}
-                  </IconButton>
-                </>
-              )}
-              <Link
-                href={backHref}
-                aria-label="Close"
-                className="grid size-[10cqw] min-h-11 min-w-11 place-items-center rounded-full hover:bg-black/15"
-              >
-                <svg viewBox="0 0 24 24" className="size-[5.5cqw] min-h-5 min-w-5" fill="currentColor" aria-hidden="true">
-                  <path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z" />
-                </svg>
-              </Link>
-            </div>
-          </div>
-
-          {/* The card. Keyed so each card's entrance animation replays. */}
-          <section
-            key={card.id}
-            className="card-in h-full"
-            aria-roledescription="slide"
-            aria-label={`${index + 1} of ${cards.length}: ${card.label}`}
+        <div className={`relative flex flex-col ${paused ? "paused" : ""}`}>
+          <div
+            className="story-card @container relative touch-manipulation overflow-hidden select-none sm:shadow-2xl"
+            style={{ background: card.palette.bg, color: card.palette.fg }}
+            onPointerDown={started ? onPointerDown : undefined}
+            onPointerUp={started ? onPointerUp : undefined}
+            onPointerLeave={() => holdTimer.current && clearTimeout(holdTimer.current)}
+            onContextMenu={(e) => e.preventDefault()}
           >
-            {card.render(started)}
-          </section>
+            {/* Progress segments */}
+            <div className="absolute inset-x-[4cqw] top-[3.5cqw] z-10 flex gap-[1.2cqw]" aria-hidden="true">
+              {cards.map((c, i) => (
+                <div key={c.id} className="h-[0.9cqw] flex-1 overflow-hidden rounded-full" style={{ background: `${card.palette.fg}40` }}>
+                  {i < index && <div className="h-full w-full" style={{ background: card.palette.fg }} />}
+                  {i === index && started && (
+                    <div
+                      key={`${c.id}-${index}`}
+                      className={isLast ? "h-full w-full" : "segment-fill h-full w-full"}
+                      style={{ background: card.palette.fg, ["--duration" as string]: `${c.duration}ms` }}
+                      onAnimationEnd={() => !isLast && go(index + 1)}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
 
-          {!started && <Cover cover={cover} trackTitle={track.title} onStart={start} />}
-        </div>
+            {/* Top bar */}
+            <div className="absolute inset-x-[4cqw] top-[6.5cqw] z-10 flex items-center justify-between">
+              <div className="flex items-center gap-[2cqw] text-[3.6cqw] font-semibold">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={
+                    owner.avatarUrl.startsWith("data:")
+                      ? owner.avatarUrl
+                      : `${owner.avatarUrl}${owner.avatarUrl.includes("?") ? "&" : "?"}s=64`
+                  }
+                  alt=""
+                  className="size-[7cqw] rounded-full"
+                />
+                {owner.label}
+              </div>
+              <div className="flex items-center gap-[1cqw]">
+                {started && (
+                  <>
+                    <IconButton label={paused ? "Play" : "Pause"} onClick={() => setPaused((p) => !p)}>
+                      {paused ? <path d="M8 5v14l11-7z" /> : <path d="M7 5h4v14H7zM13 5h4v14h-4z" />}
+                    </IconButton>
+                    <IconButton label={muted ? "Turn music on" : "Mute music"} onClick={toggleMute}>
+                      {muted ? (
+                        <path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3 2.5-2.5-1-1-2.5 2.5L13 8.5l-1 1 2.5 2.5-2.5 2.5 1 1 2.5-2.5 2.5 2.5 1-1z" />
+                      ) : (
+                        <path d="M4 9v6h4l5 4V5L8 9H4zm11.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM13 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" />
+                      )}
+                    </IconButton>
+                  </>
+                )}
+                <Link
+                  href={backHref}
+                  aria-label="Close"
+                  className="grid size-[10cqw] min-h-11 min-w-11 place-items-center rounded-full hover:bg-black/15"
+                >
+                  <svg viewBox="0 0 24 24" className="size-[5.5cqw] min-h-5 min-w-5" fill="currentColor" aria-hidden="true">
+                    <path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6z" />
+                  </svg>
+                </Link>
+              </div>
+            </div>
 
-        <p className="rotate-hint pointer-events-none fixed inset-x-0 bottom-3 mx-auto w-fit rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-white">
-          Turn your phone upright for the full story
-        </p>
-
-        {started && (
-          <div className="story-controls hidden items-center justify-between gap-3 pt-4 sm:flex">
-            <button
-              onClick={() => go(index - 1)}
-              disabled={index === 0}
-              className="h-11 rounded-full bg-white/15 px-5 text-sm font-semibold text-white backdrop-blur disabled:opacity-40"
+            {/* The card. Keyed so each card's entrance animation replays. */}
+            <section
+              key={card.id}
+              className="card-in h-full"
+              aria-roledescription="slide"
+              aria-label={`${index + 1} of ${cards.length}: ${card.label}`}
             >
-              ← Back
-            </button>
-            <span className="truncate text-sm text-white/80">♪ {track.title}</span>
-            <button
-              onClick={() => go(index + 1)}
-              disabled={isLast}
-              className="h-11 rounded-full bg-white px-5 text-sm font-semibold text-ink disabled:opacity-40"
-            >
-              Next →
-            </button>
+              {card.render(started)}
+            </section>
+
+            {!started && <Cover cover={cover} trackTitle={track.title} onStart={start} />}
           </div>
-        )}
+
+          <p className="rotate-hint pointer-events-none fixed inset-x-0 bottom-3 mx-auto w-fit rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-white">
+            Turn your phone upright for the full story
+          </p>
+
+          {started && (
+            <div className="story-controls hidden items-center justify-between gap-3 pt-4 sm:flex">
+              <button
+                onClick={() => go(index - 1)}
+                disabled={index === 0}
+                className="h-11 rounded-full bg-white/15 px-5 text-sm font-semibold text-white backdrop-blur disabled:opacity-40"
+              >
+                ← Back
+              </button>
+              <span className="truncate text-sm text-white/80">♪ {track.title}</span>
+              <button
+                onClick={() => go(index + 1)}
+                disabled={isLast}
+                className="h-11 rounded-full bg-white px-5 text-sm font-semibold text-ink disabled:opacity-40"
+              >
+                Next →
+              </button>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </StoryMusic.Provider>
   );
 }
 

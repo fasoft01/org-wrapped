@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { Wrap } from "@/lib/wrap/types";
 import { shareText } from "./cards";
 import { recordReel, reelFormat, type ReelResult } from "./reel";
+import { StoryMusic } from "./story-music";
 
 type State =
   | { step: "idle" }
@@ -15,6 +16,17 @@ type State =
 export function ReelMaker({ wrap, cardUrl, fileName }: { wrap: Wrap; cardUrl: string; fileName: string }) {
   const [supported, setSupported] = useState(false);
   const [state, setState] = useState<State>({ step: "idle" });
+  const storyMusic = useContext(StoryMusic);
+  const release = useRef<(() => void) | null>(null);
+
+  // The story's music is silenced while the reel records with its own track, and comes back
+  // (as it was, muted or not) once the video screen is closed.
+  const close = () => {
+    release.current?.();
+    release.current = null;
+    setState({ step: "idle" });
+  };
+  useEffect(() => () => release.current?.(), []);
 
   // Feature detection has to wait for the browser; the server can't know.
   useEffect(() => {
@@ -26,6 +38,7 @@ export function ReelMaker({ wrap, cardUrl, fileName }: { wrap: Wrap; cardUrl: st
   if (!supported) return null;
 
   const record = async () => {
+    release.current ??= storyMusic.hold();
     setState({ step: "recording", progress: 0 });
     try {
       const reel = await recordReel(wrap, cardUrl, (progress) => setState({ step: "recording", progress }));
@@ -91,7 +104,7 @@ export function ReelMaker({ wrap, cardUrl, fileName }: { wrap: Wrap; cardUrl: st
                   Download
                 </a>
               </div>
-              <button onClick={() => setState({ step: "idle" })} className="text-[3.6cqw] text-paper/70 underline underline-offset-4">
+              <button onClick={close} className="text-[3.6cqw] text-paper/70 underline underline-offset-4">
                 Close
               </button>
             </>
@@ -100,10 +113,7 @@ export function ReelMaker({ wrap, cardUrl, fileName }: { wrap: Wrap; cardUrl: st
             <>
               <div className="display text-[8cqw]">That didn&apos;t record</div>
               <p className="text-[3.8cqw] text-paper/70">{state.message} Save the image instead, or try another browser.</p>
-              <button
-                onClick={() => setState({ step: "idle" })}
-                className="h-[12cqw] min-h-11 rounded-full bg-paper px-[8cqw] text-[4.2cqw] font-bold text-ink"
-              >
+              <button onClick={close} className="h-[12cqw] min-h-11 rounded-full bg-paper px-[8cqw] text-[4.2cqw] font-bold text-ink">
                 Back
               </button>
             </>
