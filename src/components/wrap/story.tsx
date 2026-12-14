@@ -336,7 +336,7 @@ function summaryCard(w: Wrap, imageHref: string | undefined, shareLink: string |
     duration: 0,
     render: () =>
       imageHref ? (
-        <CardStudio imageHref={imageHref} fileName={`${w.user.login}-${w.year}-wrapped`} text={shareText(w)} link={shareLink} />
+        <CardStudio wrap={w} imageHref={imageHref} fileName={`${w.user.login}-${w.year}-wrapped`} text={shareText(w)} link={shareLink} />
       ) : (
         <Summary w={w} stats={stats} imageHref={imageHref} />
       ),

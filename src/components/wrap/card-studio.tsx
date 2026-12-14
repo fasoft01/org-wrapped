@@ -2,7 +2,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CARD_COLORS, CARD_STYLES, withCardOptions, type CardColorId, type CardStyle } from "@/lib/share-card/options";
+import type { Wrap } from "@/lib/wrap/types";
 import { HoloTilt } from "../effects/holo-tilt";
+import { ReelMaker } from "./reel-maker";
 
 /**
  * The last slide: pick a style and a colour, see the real image, and send it.
@@ -14,7 +16,10 @@ export function CardStudio({
   fileName,
   text,
   link,
+  wrap,
 }: {
+  /** With it, the studio can also record the wrap as a video. */
+  wrap?: Wrap;
   imageHref: string;
   fileName: string;
   /** What goes with the image: the one-line summary. */
@@ -65,7 +70,8 @@ export function CardStudio({
 
   const share = async () => {
     const url = absoluteLink();
-    const message = url ? `${text} ${url}` : text;
+    // Always end with an invitation, so whoever sees the post can make their own.
+    const message = `${text}${url ? ` ${url}` : ""} Make yours: ${window.location.origin}`;
     try {
       const blob = await (await fetch(src)).blob();
       const file = new File([blob], `${fileName}-${style}.png`, { type: "image/png" });
@@ -95,7 +101,7 @@ export function CardStudio({
   };
 
   return (
-    <div className="flex h-full flex-col gap-[3cqw] p-[6cqw] pt-[19cqw]">
+    <div className="relative flex h-full flex-col gap-[3cqw] p-[6cqw] pt-[19cqw]">
       <div ref={slot} className="flex min-h-0 flex-1 items-center justify-center">
         <HoloTilt className="relative overflow-hidden rounded-[4cqw] shadow-2xl" style={box ?? { visibility: "hidden" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -162,6 +168,7 @@ export function CardStudio({
           Save image
         </a>
       </div>
+      {wrap && <ReelMaker wrap={wrap} cardUrl={withCardOptions(imageHref, style, color)} fileName={`${fileName}-reel`} />}
       <button onClick={copy} className="text-[3.6cqw] font-semibold text-paper/80 underline underline-offset-4">
         Copy as text
       </button>

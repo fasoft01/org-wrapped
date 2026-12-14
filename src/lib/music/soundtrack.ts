@@ -15,6 +15,7 @@ const VOLUME = 0.55;
 export class Soundtrack {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private out!: DynamicsCompressorNode;
   private bus!: BiquadFilterNode;
   private echo!: DelayNode;
   private noise!: AudioBuffer;
@@ -65,6 +66,14 @@ export class Soundtrack {
     src.start(t, Math.random() * 1.5, 0.45);
   }
 
+  /** The music as a media stream, for recording the story as a video. Call after start(). */
+  captureStream(): MediaStream | null {
+    if (!this.ctx) return null;
+    const destination = this.ctx.createMediaStreamDestination();
+    this.out.connect(destination);
+    return destination.stream;
+  }
+
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
@@ -90,6 +99,7 @@ export class Soundtrack {
     this.bus = ctx.createBiquadFilter();
     this.bus.type = "lowpass";
     this.bus.frequency.value = 8000;
+    this.out = compressor;
     this.master.connect(this.bus).connect(compressor).connect(ctx.destination);
 
     // A dotted-eighth echo that only the lead and pad feed into.
