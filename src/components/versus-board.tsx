@@ -4,6 +4,7 @@ import { barSplit, compareWraps, type VersusRow } from "@/lib/wrap/versus";
 import { LogoMark } from "./brand";
 import { CopyLink } from "./copy-link";
 import { VersusForm } from "./versus-form";
+import { TrackWrapStart } from "./live/track-wrap-start";
 
 const fmt = (r: VersusRow, v: number) => (r.unit === "percent" ? `${v}%` : v.toLocaleString("en"));
 
@@ -18,6 +19,7 @@ export function VersusBoard({ left, right, year }: { left: Wrap; right: Wrap; ye
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
+      <TrackWrapStart kind="versus" />
       <header className="flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5" aria-label="Org Wrapped home">
           <LogoMark />

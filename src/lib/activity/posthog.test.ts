@@ -1,0 +1,107 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+const { capture, posthogConfig, queryEvents } = await import("./posthog");
+
+const ENV = { POSTHOG_KEY: "phc_test", POSTHOG_API_KEY: "phx_test", POSTHOG_PROJECT_ID: "12345" };
+
+describe("posthogConfig", () => {
+  it("needs all three keys, and a numeric project id", () => {
+    expect(posthogConfig({})).toBeNull();
+    expect(posthogConfig({ ...ENV, POSTHOG_API_KEY: "" })).toBeNull();
+    expect(posthogConfig({ ...ENV, POSTHOG_PROJECT_ID: "my-project" })).toBeNull();
+  });
+
+  it("derives the query host from the ingestion host", () => {
+    expect(posthogConfig(ENV)).toMatchObject({ ingestHost: "https://us.i.posthog.com", apiHost: "https://us.posthog.com" });
+    expect(posthogConfig({ ...ENV, POSTHOG_HOST: "https://eu.i.posthog.com/" })).toMatchObject({
+      ingestHost: "https://eu.i.posthog.com",
+      apiHost: "https://eu.posthog.com",
+    });
+    // Self-hosted PostHog serves both from one address.
+    expect(posthogConfig({ ...ENV, POSTHOG_HOST: "https://ph.example.com" })).toMatchObject({ apiHost: "https://ph.example.com" });
+  });
+});
+
+describe("queryEvents", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads HogQL rows into events, dropping ones it can't use", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        results: [
+          ["2026-12-14T10:00:00Z", "v_0123456789abcdef01234567", "year", "Phone", "GitHub", "Harare", "zw", "Zimbabwe", -17.83, "31.05"],
+          ["2026-12-14T09:00:00Z", "v_x", "something-else", "Phone", "GitHub", null, null, null, null, null],
+          ["2026-12-14T08:00:00Z", "v_y", "demo", "Fridge", null, null, null, null, null, null],
+        ],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { events, truncated } = await queryEvents(posthogConfig(ENV)!, "live");
+
+    expect(truncated).toBe(false);
+    expect(events).toEqual([
+      {
+        at: "2026-12-14T10:00:00.000Z",
+        visitor: "abcdef01234567".slice(-12),
+        kind: "year",
+        device: "Phone",
+        source: "GitHub",
+        city: "Harare",
+        country: "ZW",
+        countryName: "Zimbabwe",
+        lat: -17.83,
+        lon: 31.05,
+      },
+      {
+        at: "2026-12-14T08:00:00.000Z",
+        visitor: "v_y",
+        kind: "demo",
+        device: "Desktop",
+        source: "Direct",
+        city: null,
+        country: null,
+        countryName: null,
+        lat: null,
+        lon: null,
+      },
+    ]);
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://us.posthog.com/api/projects/12345/query/");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer phx_test");
+    expect(JSON.parse(init.body as string).query.query).toContain("toIntervalMinute(30)");
+  });
+
+  it("fails loudly when PostHog refuses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("nope", { status: 403 })),
+    );
+    await expect(queryEvents(posthogConfig(ENV)!, "day")).rejects.toThrow("403");
+  });
+});
+
+describe("capture", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends the kind, device, source and IP for GeoIP, and nothing that names anyone", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await capture(posthogConfig(ENV)!, "v_abc", { kind: "year", device: "Phone", source: "GitHub", ip: "203.0.113.7" });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://us.i.posthog.com/i/v0/e/");
+    const body = JSON.parse(init.body as string);
+    expect(body).toMatchObject({ api_key: "phc_test", event: "wrap_started", distinct_id: "v_abc" });
+    expect(body.properties).toEqual({
+      kind: "year",
+      device: "Phone",
+      source: "GitHub",
+      $ip: "203.0.113.7",
+      $process_person_profile: false,
+      $lib: "org-wrapped-server",
+    });
+  });
+});

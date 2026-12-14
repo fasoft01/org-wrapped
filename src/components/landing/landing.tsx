@@ -9,6 +9,7 @@ import { LogoMark } from "../brand";
 import { GitHubIcon } from "../ui";
 import { CommitField } from "../effects/commit-field";
 import { CopyBlock } from "./copy-block";
+import { LiveSection } from "../live/live-section";
 
 const SIGN_IN_ERRORS: Record<string, string> = {
   denied: "GitHub sign-in was cancelled.",
@@ -34,6 +35,7 @@ export function Landing({ error, setupError, featured = [] }: { error?: string; 
         <HeadToHead />
         <NicknameMarquee />
         <Featured logins={featured} />
+        <LiveSection />
         <Features />
         <HowItWorks />
         <SelfHost />
@@ -77,6 +79,10 @@ function Nav() {
           <span className="display text-[24px]">Org Wrapped</span>
         </Link>
         <nav aria-label="Sections" className="hidden items-center gap-7 text-sm font-medium text-[var(--muted)] md:flex">
+          <Link href="/live" className="flex items-center gap-1.5 hover:text-[var(--fg)]">
+            <span className="size-1.5 rounded-full bg-[#3ddc84]" aria-hidden="true" />
+            Live
+          </Link>
           <a href="#features" className="hover:text-[var(--fg)]">
             Features
           </a>
@@ -489,7 +495,7 @@ function Privacy() {
     ["Encrypted session", "Your GitHub token sits in an encrypted, httpOnly cookie that expires after 8 hours."],
     [
       "No ad trackers",
-      "No cookies beyond sign-in and no third-party scripts. The hosted site counts anonymous page views, cookie-free. Check the source: it's all there.",
+      "No cookies beyond sign-in and no third-party scripts. The hosted site counts anonymous page views, cookie-free, and the live globe counts wraps by city, never by name. Check the source: it's all there.",
     ],
     ["Read-only", "The app only reads from GitHub. It never writes, comments or changes a thing."],
   ];

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { kindOfPath, trackWrapStart } from "@/lib/activity/track";
 import { Soundtrack } from "@/lib/music/soundtrack";
 import { TRACKS } from "@/lib/music/tracks";
 import { summaryStats, type SummaryStat } from "@/lib/wrap/summary";
@@ -119,8 +120,13 @@ export function StoryPlayer({
     [cards.length, index],
   );
 
+  const tracked = useRef(false);
   const start = async (withMusic: boolean) => {
     setStarted(true);
+    if (!tracked.current) {
+      tracked.current = true;
+      trackWrapStart(kindOfPath(window.location.pathname));
+    }
     setMuted(!withMusic);
     if (!withMusic) return;
     music.current ??= new Soundtrack();

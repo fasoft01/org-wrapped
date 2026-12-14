@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "globe:dots": "node scripts/build-globe-dots.mjs"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
@@ -25,13 +26,17 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "d3-geo": "^3.1.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "i18n-iso-countries": "^7.14.0",
     "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "4.3.3",
+    "topojson-client": "^3.1.0",
     "typescript": "^5",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "world-atlas": "^2.0.2"
   },
   "description": "Year-in-review wraps and team stats for a GitHub organization. Self-hosted, no database.",
   "license": "MIT",
