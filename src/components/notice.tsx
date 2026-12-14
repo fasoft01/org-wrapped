@@ -22,7 +22,7 @@ const DENIALS: Record<AccessDenial, { title: string; body: string; action?: { hr
   "not-a-member": { title: "You're not a member of this organization", body: "Only members can open its wraps and dashboard." },
   "admins-only": {
     title: "Org owners only",
-    body: "Teammates' wraps are limited to organization owners on this deployment. You can see your own rank on the team dashboard, and always open your own wrap.",
+    body: "Teammates' wraps are limited to organization owners on this deployment. You can see your own rank on the team dashboard and always open your own wrap; an owner can send you a share link for the rest.",
   },
   "user-not-found": { title: "No such GitHub user", body: "Check the username and try again." },
   "project-not-found": {

@@ -9,9 +9,10 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Avatar, recentYears, YearSwitcher } from "@/components/ui";
 import { getSession, type Session } from "@/lib/auth/session";
-import { getProjects, getTeam } from "@/lib/data";
+import { getProjects, getTeam, type OrgAccess } from "@/lib/data";
 import { projectPath } from "@/lib/wrap/projects";
 import { ProjectsPanel } from "@/components/dashboard/projects-panel";
+import { ShareDashboard } from "@/components/dashboard/share-dashboard";
 import type { TeamMemberStats } from "@/lib/github/fetchers";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
@@ -71,6 +72,8 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
           <YearSwitcher year={year} years={recentYears()} hrefFor={(y) => `/org/${o.login}?year=${y}`} />
         </section>
 
+        {access.pass && <PassBanner pass={access.pass} />}
+
         <section aria-label="Team totals" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Kpi value={sum("commits")} label="commits" className="bg-vermilion text-white" />
           <Kpi value={sum("mergedPullRequests")} label="pull requests merged" className="bg-sun text-ink" />
@@ -127,6 +130,22 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
           </section>
         )}
 
+        {access.canShare && (
+          <section className="mt-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+            <h2 className="display text-3xl">Share the team view</h2>
+            <p className="mt-1 mb-5 text-[var(--muted)]">
+              Members normally see only their own name here. Make a link that shows one member everyone&apos;s stats: it works only for
+              them, after they sign in, until it runs out.
+            </p>
+            <ShareDashboard
+              org={o.login}
+              members={o.members
+                .filter((m) => m.login.toLowerCase() !== access.viewer.login.toLowerCase())
+                .map((m) => ({ login: m.login, name: m.name }))}
+            />
+          </section>
+        )}
+
         <p className="mt-6 text-sm text-[var(--muted)]">
           Counts come from GitHub&apos;s contribution data for {o.login} in {year}. Contributions to repos you can&apos;t see are left out.
           Refreshed every 15 minutes.
@@ -156,6 +175,21 @@ async function Projects({ session, org, year }: { session: Session; org: string;
         repos={repos.filter((r) => !r.isArchived).map((r) => ({ name: r.name, description: r.description, language: r.language }))}
       />
     </section>
+  );
+}
+
+/** Tells a member why they see names (a share link), or why a share link didn't work for them. */
+function PassBanner({ pass }: { pass: NonNullable<OrgAccess["pass"]> }) {
+  const until = new Date(pass.expiresAt * 1000).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" });
+  return pass.forViewer ? (
+    <p className="mb-4 rounded-2xl border border-cobalt px-4 py-3 text-sm">
+      <strong>@{pass.by}</strong> shared the full team view with you, until {until}.
+    </p>
+  ) : (
+    <p className="mb-4 rounded-2xl border-2 border-dashed border-sun px-4 py-3 text-sm">
+      The share link you opened is for <strong>@{pass.to}</strong>, so names stay hidden. If that&apos;s you, sign out and sign in as @
+      {pass.to}; otherwise ask @{pass.by} for a link of your own.
+    </p>
   );
 }
 

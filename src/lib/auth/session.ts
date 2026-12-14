@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { getConfig } from "../config";
 import { seal, unseal, type SessionData } from "./seal";
+import { passCookieName, unsealPass, type TeamPass } from "./team-pass";
 
 export const SESSION_COOKIE = "ow_session";
 export const STATE_COOKIE = "ow_oauth_state";
@@ -71,4 +72,16 @@ export async function consumeOAuthState(): Promise<{ state: string | null; next:
   store.delete(STATE_COOKIE);
   store.delete(NEXT_COOKIE);
   return { state, next };
+}
+
+/** Keeps a claimed team pass for its organization until the pass itself expires. */
+export async function keepTeamPass(pass: TeamPass, value: string): Promise<void> {
+  const maxAge = Math.max(0, pass.expiresAt - Math.floor(Date.now() / 1000));
+  (await cookies()).set(passCookieName(pass.org), value, cookieOptions(maxAge));
+}
+
+/** The team pass kept for `org`, if any is still valid; whose it is gets checked by the caller. */
+export async function readTeamPass(org: string): Promise<TeamPass | null> {
+  const value = (await cookies()).get(passCookieName(org))?.value;
+  return value ? unsealPass(value, getConfig().sessionSecret) : null;
 }

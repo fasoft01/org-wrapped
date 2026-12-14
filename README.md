@@ -114,12 +114,15 @@ docker run -p 3000:3000 --env-file .env.local org-wrapped
 
 ### Who can see what
 
-|                  | Own wrap        | Teammates' wraps              | Team and project leaderboards                              |
-| ---------------- | --------------- | ----------------------------- | ---------------------------------------------------------- |
-| Username lookup  | ✓ (public data) | –                             | –                                                          |
-| Personal sign-in | ✓ (public data) | –                             | –                                                          |
-| Org member       | ✓               | if `DASHBOARD_ACCESS=members` | ✓ own row named, others anonymous (all named if `members`) |
-| Org owner        | ✓               | ✓                             | ✓ with names                                               |
+|                          | Own wrap        | Teammates' wraps              | Team and project leaderboards                              |
+| ------------------------ | --------------- | ----------------------------- | ---------------------------------------------------------- |
+| Username lookup          | ✓ (public data) | –                             | –                                                          |
+| Personal sign-in         | ✓ (public data) | –                             | –                                                          |
+| Org member               | ✓               | if `DASHBOARD_ACCESS=members` | ✓ own row named, others anonymous (all named if `members`) |
+| Member with a share link | ✓               | ✓ until the link expires      | ✓ with names                                               |
+| Org owner                | ✓               | ✓                             | ✓ with names                                               |
+
+**Share links.** With `DASHBOARD_ACCESS=admins`, an owner can give one member the full team view from the bottom of the dashboard: pick a member and 7, 30 or 90 days, then copy or email the link. The link is encrypted with `SESSION_SECRET`, names its recipient and works only for them once they sign in, so forwarding it gives nobody else anything. Nothing is stored, so a link can't be withdrawn early; changing `SESSION_SECRET` cancels every link (and signs everyone out).
 
 Anonymous rows are masked on the server: other people's names, logins, avatars and emails never reach a member's browser, only their numbers. Ranking against the team is meant to motivate, not to expose.
 

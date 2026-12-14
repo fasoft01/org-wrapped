@@ -1,5 +1,6 @@
 import "server-only";
-import type { Session } from "./auth/session";
+import { readTeamPass, type Session } from "./auth/session";
+import { passGrants } from "./auth/team-pass";
 import { cached, isCached } from "./cache";
 import { allow } from "./rate-limit";
 import { getConfig } from "./config";
@@ -74,6 +75,13 @@ export interface OrgAccess {
   isAdmin: boolean;
   /** Whether the viewer may see teammates' stats, not just their own. */
   canSeeTeam: boolean;
+  /** Whether the viewer may hand out team passes: owners, where members don't already see everyone. */
+  canShare: boolean;
+  /**
+   * A team pass kept on this browser for the organization, when the viewer isn't an owner.
+   * `forViewer` false means it names someone else and grants nothing.
+   */
+  pass: { by: string; to: string; expiresAt: number; forViewer: boolean } | null;
 }
 
 export async function getOrgAccess(session: Session, orgLogin: string): Promise<OrgAccess> {
@@ -89,7 +97,13 @@ export async function getOrgAccess(session: Session, orgLogin: string): Promise<
   if (!org.viewerIsAMember) throw new AccessError("not-a-member");
 
   const isAdmin = org.viewerCanAdminister;
-  return { org, viewer, isAdmin, canSeeTeam: isAdmin || config.dashboardAccess === "members" };
+  const everyone = config.dashboardAccess === "members";
+  if (isAdmin || everyone) return { org, viewer, isAdmin, canSeeTeam: true, canShare: isAdmin && !everyone, pass: null };
+
+  const kept = await readTeamPass(org.login);
+  const forViewer = passGrants(kept, org.login, viewer.login);
+  const pass = kept && { by: kept.by, to: kept.to, expiresAt: kept.expiresAt, forViewer };
+  return { org, viewer, isAdmin, canSeeTeam: forViewer, canShare: false, pass };
 }
 
 /**

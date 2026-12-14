@@ -22,8 +22,13 @@ export interface SessionData {
 const ALG = "dir";
 const ENC = "A256GCM";
 
-async function keyFrom(secret: string): Promise<Uint8Array> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+/**
+ * The encryption key for one purpose. Sessions use no context (so existing cookies stay
+ * valid); anything else sealed with the same secret passes its own, so one kind of
+ * sealed value can never be read as another.
+ */
+export async function keyFrom(secret: string, context = ""): Promise<Uint8Array> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(context ? `${context}\u0000${secret}` : secret));
   return new Uint8Array(digest);
 }
 
