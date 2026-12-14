@@ -28,7 +28,32 @@ const TEAM_BATCH_SIZE = 6;
 
 interface Connection<T> {
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
-  nodes: T[];
+  nodes: (T | null)[];
+}
+
+/**
+ * Runs a part of a wrap that the rest can do without. If it fails for a reason the
+ * person can't fix by acting (an odd response, a timeout), the wrap is built without
+ * it and `missing` names it. An expired sign-in, a rate limit or SSO still stop
+ * everything: those need the person, and a half-empty wrap would hide that.
+ */
+async function optional<T>(part: string, missing: string[], fallback: T, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof GitHubError && error.kind !== "unknown" && error.kind !== "not-found") throw error;
+    console.error(`org-wrapped: ${part} failed, continuing without it:`, error);
+    missing.push(part);
+    return fallback;
+  }
+}
+
+/**
+ * The entries GitHub could actually return. A list can hold nulls where an item
+ * exists but can't be read (a deleted pull request, a repo the token can't see).
+ */
+function present<T>(nodes: readonly (T | null | undefined)[] | null | undefined): T[] {
+  return (nodes ?? []).filter((n): n is T => n != null);
 }
 
 // ---------------------------------------------------------------- viewer
@@ -98,7 +123,7 @@ export async function fetchOrganization(token: string, org: string): Promise<Org
     if (!data.organization) return null;
     const { membersWithRole, ...rest } = data.organization;
     head = rest;
-    members.push(...membersWithRole.nodes.filter(Boolean));
+    members.push(...present(membersWithRole.nodes));
     after = membersWithRole.pageInfo.hasNextPage ? membersWithRole.pageInfo.endCursor : null;
   } while (after);
   return { ...head, members };
@@ -245,7 +270,7 @@ function countStarsInYear(recent: RecentStarsResult | null, year: number): RawRe
   let count = 0;
   let atLeast = false;
   for (const node of nodes) {
-    const inYear = node!.stargazers.edges.filter((e) => e.starredAt.startsWith(prefix)).length;
+    const inYear = present(node!.stargazers.edges).filter((e) => e.starredAt?.startsWith(prefix)).length;
     count += inYear;
     if (inYear === STAR_PAGE) atLeast = true;
   }
@@ -309,10 +334,19 @@ export async function fetchActivity(
     .slice(0, MAX_REPOS_FOR_COMMITS)
     .map((r) => ({ owner: r.repository.owner.login, repo: r.repository.name, name: r.repository.nameWithOwner }));
 
+  const missing: string[] = [];
+  const emptyDetails: Awaited<ReturnType<typeof fetchRepositoryDetails>> = {
+    byRepo: new Map(),
+    commits: [],
+    unmerged: [],
+    truncated: false,
+  };
   const [repoDetails, pullRequests, reviewResult, recognition] = await Promise.all([
-    fetchRepositoryDetails(token, { id: user.id, login: user.login }, commitSources, range, branchNames),
-    fetchPullRequests(token, login, org?.login ?? null, range),
-    fetchReviews(token, scope),
+    optional("commit details", missing, emptyDetails, () =>
+      fetchRepositoryDetails(token, { id: user.id, login: user.login }, commitSources, range, branchNames),
+    ),
+    optional("pull requests", missing, { items: [], truncated: false }, () => fetchPullRequests(token, login, org?.login ?? null, range)),
+    optional("reviews", missing, { items: [], truncated: false }, () => fetchReviews(token, scope)),
     // A celebration, not a requirement: a failed lookup must not cost anyone their wrap.
     fetchRecognition(token, login, year).catch(() => undefined),
   ]);
@@ -341,6 +375,7 @@ export async function fetchActivity(
     pullRequests: pullRequests.items,
     reviews: reviewResult.items,
     truncated: repoDetails.truncated || pullRequests.truncated || reviewResult.truncated || repositories.length > MAX_REPOS_FOR_COMMITS,
+    missing,
   };
 }
 
@@ -405,7 +440,7 @@ async function fetchBranches(
   const data = await graphql<Branches>(token, Q.REPO_BRANCHES, { owner: ref.owner, name: ref.repo });
   const repo = data.repository;
   if (!repo) return null;
-  const nodes = repo.refs?.nodes ?? [];
+  const nodes = present(repo.refs?.nodes);
   const defaultBranch = repo.defaultBranchRef?.name ?? null;
   const { production, development } = resolveBranches(
     nodes.map((n) => n.name),
@@ -498,7 +533,7 @@ async function fetchCommitHistory(
     }).catch(() => ({ repository: null }));
     const history = data.repository?.ref?.target.history;
     if (!history) break;
-    for (const n of history.nodes) {
+    for (const n of present(history.nodes)) {
       commits.push({
         oid: n.oid,
         authoredDate: n.authoredDate,
@@ -528,7 +563,7 @@ async function fetchPullRequests(
   for (let page = 0; page < MAX_PR_PAGES; page++) {
     // Non-PR search hits come back as empty objects.
     const data: { search: Connection<Partial<Node>> } = await graphql(token, Q.PULL_REQUEST_SEARCH, { q, after });
-    for (const n of data.search.nodes) {
+    for (const n of present(data.search.nodes)) {
       if (isPullRequest(n)) items.push({ ...n, repository: n.repository.nameWithOwner });
     }
     if (!data.search.pageInfo.hasNextPage) return { items, truncated: false };
@@ -552,7 +587,7 @@ async function fetchReviews(
     const data: Data = await graphql<Data>(token, Q.USER_REVIEWS, { ...scope, after });
     const connection = data.user?.contributionsCollection.pullRequestReviewContributions;
     if (!connection) break;
-    for (const n of connection.nodes) {
+    for (const n of present(connection.nodes)) {
       if (!n.pullRequestReview || !n.pullRequest) continue;
       items.push({
         state: n.pullRequestReview.state,
@@ -594,7 +629,7 @@ export async function fetchOrgRepositories(token: string, orgLogin: string, year
     const data: Data = await graphql<Data>(token, Q.ORG_REPOSITORIES, { org: orgLogin, after });
     const conn = data.organization?.repositories;
     if (!conn) break;
-    for (const { primaryLanguage, ...r } of conn.nodes) {
+    for (const { primaryLanguage, ...r } of present(conn.nodes)) {
       // Ordered by last push: once one is older than the year, the rest are too.
       if (r.pushedAt < since) return repos;
       repos.push({ ...r, language: primaryLanguage });
@@ -653,7 +688,7 @@ export async function fetchProjectActivity(
     .filter((h): h is NonNullable<Head> => h !== null)
     .map((h) => {
       const resolved = resolveBranches(
-        h.refs.nodes.map((r) => r.name),
+        present(h.refs.nodes).map((r) => r.name),
         h.defaultBranchRef?.name ?? null,
         branchNames,
       );
@@ -662,9 +697,18 @@ export async function fetchProjectActivity(
 
   const histories = await mapLimit(repos, 3, (repo) => fetchProjectHistory(token, orgLogin, repo, range));
   const repoNames = repos.map((r) => r.name);
+  const missing: string[] = [];
+  const none = { items: [], truncated: false };
   const [merged, open] = await Promise.all([
-    searchProjectPullRequests(token, repoQualifierChunks(orgLogin, repoNames, `is:pr is:merged merged:${range.fromDate}..${range.toDate}`)),
-    searchProjectPullRequests(token, repoQualifierChunks(orgLogin, repoNames, "is:pr is:open")),
+    optional("merged pull requests", missing, none, () =>
+      searchProjectPullRequests(
+        token,
+        repoQualifierChunks(orgLogin, repoNames, `is:pr is:merged merged:${range.fromDate}..${range.toDate}`),
+      ),
+    ),
+    optional("open pull requests", missing, none, () =>
+      searchProjectPullRequests(token, repoQualifierChunks(orgLogin, repoNames, "is:pr is:open")),
+    ),
   ]);
 
   return {
@@ -676,6 +720,7 @@ export async function fetchProjectActivity(
     mergedPullRequests: merged.items,
     openPullRequests: open.items,
     truncated: histories.some((h) => h.truncated) || merged.truncated || open.truncated,
+    missing,
   };
 }
 
@@ -710,7 +755,7 @@ async function fetchProjectHistory(
     }).catch(() => ({ repository: null }));
     const history = data.repository?.ref?.target.history;
     if (!history) break;
-    for (const n of history.nodes) {
+    for (const n of present(history.nodes)) {
       const user = n.author?.user ?? null;
       commits.push({
         oid: n.oid,
@@ -756,7 +801,7 @@ async function searchProjectPullRequests(token: string, queries: string[]): Prom
         break;
       }
       const data: Data = await graphql<Data>(token, Q.PROJECT_PULL_REQUESTS, { query, after });
-      for (const n of data.search.nodes) {
+      for (const n of present(data.search.nodes)) {
         if (!("number" in n) || typeof n.number !== "number") continue;
         items.push({
           number: n.number,

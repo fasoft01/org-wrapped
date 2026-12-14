@@ -37,15 +37,20 @@ export function WrapStory({ wrap, backHref, imageHref, publicNote, shareLink }: 
         kicker: wrap.project ? `@${wrap.user.login} · ${wrap.project}` : `@${wrap.user.login}`,
         title: `Your ${wrap.year}, wrapped`,
         note:
-          restricted > 0
-            ? `${restricted.toLocaleString("en-US")} of your contributions are in private repos. They count toward your totals and active days; GitHub keeps their details private.`
-            : publicNote,
+          wrap.missing.length > 0
+            ? `GitHub didn't return your ${listOf(wrap.missing)} this time, so they're left out. Everything else is here; reopen the wrap later to try again.`
+            : restricted > 0
+              ? `${restricted.toLocaleString("en-US")} of your contributions are in private repos. They count toward your totals and active days; GitHub keeps their details private.`
+              : publicNote,
       }}
       mood={wrap.nickname.mood}
       backHref={backHref}
     />
   );
 }
+
+/** "a", "a and b", "a, b and c". */
+const listOf = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 export interface StoryCover {
   kicker: string;

@@ -29,7 +29,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/">["searchPara
   }
   const { error } = await searchParams;
   return session ? (
-    guarded(() => SignedIn({ session }))
+    guarded(() => SignedIn({ session }), { path: "/", mode: session.access === "org" ? "org" : "personal" })
   ) : (
     <Landing error={typeof error === "string" ? error : undefined} featured={getFeatured()} />
   );

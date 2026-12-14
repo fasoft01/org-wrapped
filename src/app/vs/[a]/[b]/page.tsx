@@ -26,15 +26,17 @@ export default function VersusPage({ params, searchParams }: PageProps<"/vs/[a]/
         }
       >
         {Promise.all([params, searchParams]).then(([{ a, b }, { year }]) => (
-          <Versus a={decodeURIComponent(a)} b={decodeURIComponent(b)} year={parseYear(typeof year === "string" ? year : undefined)} />
+          <Versus a={decodeURIComponent(a)} b={decodeURIComponent(b)} yearParam={typeof year === "string" ? year : undefined} />
         ))}
       </Suspense>
     </div>
   );
 }
 
-async function Versus({ a, b, year }: { a: string; b: string; year: number }) {
+async function Versus({ a, b, yearParam }: { a: string; b: string; yearParam?: string }) {
+  // The default year depends on today's date: read it only once this is a live request.
   await connection();
+  const year = parseYear(yearParam);
   if (!isValidLogin(a) || !isValidLogin(b)) return <DeniedNotice reason="user-not-found" />;
   return guarded(async () => {
     const visitor = await visitorId();

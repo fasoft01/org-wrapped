@@ -72,8 +72,8 @@ export function GitHubErrorNotice({ error }: { error: GitHubError }) {
     case "unauthorized":
       return (
         <Notice
-          title="Your session expired"
-          body="GitHub no longer accepts the saved sign-in. Sign in again to continue."
+          title="Please sign in again"
+          body="GitHub no longer accepts your sign-in for Org Wrapped. That happens when it expires or when the app's access was removed in your GitHub settings. Signing in again fixes it."
           action={{ href: "/api/auth/login", label: "Sign in with GitHub" }}
         />
       );

@@ -15,6 +15,7 @@ import { ProjectsPanel } from "@/components/dashboard/projects-panel";
 import type { TeamMemberStats } from "@/lib/github/fetchers";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
+import { signInPath } from "@/lib/auth/return-to";
 import { DeniedNotice } from "@/components/notice";
 
 export async function generateMetadata({ params }: PageProps<"/org/[org]">) {
@@ -33,10 +34,11 @@ export default function OrgPage({ params, searchParams }: PageProps<"/org/[org]"
 }
 
 async function Dashboard({ org, year }: { org: string; year: number }) {
+  const path = `/org/${encodeURIComponent(org)}?year=${year}`;
   const session = await getSession();
-  if (!session) redirect("/api/auth/login");
+  if (!session) redirect(signInPath(path, "org"));
   if (!isValidLogin(org)) return <DeniedNotice reason="org-not-found" />;
-  return guarded(() => DashboardBody({ session, org, year }));
+  return guarded(() => DashboardBody({ session, org, year }), { path, mode: "org" });
 }
 
 async function DashboardBody({ session, org, year }: { session: Session; org: string; year: number }) {

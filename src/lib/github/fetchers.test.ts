@@ -58,3 +58,76 @@ describe("repoQualifierChunks", async () => {
     expect(chunks.join(" ").match(/repo:/g)).toHaveLength(12);
   });
 });
+
+describe("fetchActivity when GitHub answers oddly", async () => {
+  const { fetchActivity } = await import("./fetchers");
+
+  const summary = {
+    user: {
+      id: "U_1",
+      login: "ada",
+      name: "Ada",
+      avatarUrl: "https://avatars.githubusercontent.com/u/1",
+      contributionsCollection: {
+        totalCommitContributions: 3,
+        totalPullRequestContributions: 2,
+        totalPullRequestReviewContributions: 2,
+        totalIssueContributions: 0,
+        restrictedContributionsCount: 0,
+        contributionCalendar: { weeks: [{ contributionDays: [{ date: "2026-03-02", contributionCount: 3 }] }] },
+        commitContributionsByRepository: [],
+      },
+    },
+  };
+  const reviews = {
+    user: {
+      contributionsCollection: {
+        pullRequestReviewContributions: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          // An unreadable entry (deleted PR, hidden repo) comes back as null: this used to crash the wrap.
+          nodes: [
+            null,
+            {
+              pullRequestReview: { state: "APPROVED", submittedAt: "2026-03-02T10:00:00Z" },
+              pullRequest: { author: { login: "grace" }, repository: { nameWithOwner: "acme/api" } },
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  /** Routes each GraphQL call by its operation name. */
+  function github(routes: Record<string, () => Response>) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const op = /query (\w+)/.exec(JSON.parse(String(init.body)).query)?.[1] ?? "";
+        return (routes[op] ?? (() => json({ data: null, errors: [{ message: "not mocked" }] })))();
+      }),
+    );
+  }
+
+  it("skips null entries and builds the wrap without a part GitHub failed to return", async () => {
+    github({
+      UserSummary: () => json({ data: summary }),
+      UserReviews: () => json({ data: reviews }),
+      PullRequestSearch: () => new Response("upstream error", { status: 502 }),
+    });
+    const raw = await fetchActivity("token", "ada", 2026, null);
+    expect(raw?.reviews).toEqual([
+      { state: "APPROVED", submittedAt: "2026-03-02T10:00:00Z", pullRequestAuthor: "grace", repository: "acme/api" },
+    ]);
+    expect(raw?.pullRequests).toEqual([]);
+    expect(raw?.missing).toEqual(["pull requests"]);
+  });
+
+  it("still stops for an expired sign-in, so the person can be signed in again", async () => {
+    github({
+      UserSummary: () => json({ data: summary }),
+      UserReviews: () => json({ message: "Bad credentials" }, 401),
+      PullRequestSearch: () => json({ data: { search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
+    });
+    await expect(fetchActivity("token", "ada", 2026, null)).rejects.toMatchObject({ kind: "unauthorized" });
+  });
+});

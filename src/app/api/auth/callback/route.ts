@@ -1,4 +1,5 @@
 import { connection, NextResponse, type NextRequest } from "next/server";
+import { safeNext } from "@/lib/auth/return-to";
 import { consumeOAuthState, startSession } from "@/lib/auth/session";
 import { ConfigError, getConfig } from "@/lib/config";
 import { fetchViewer } from "@/lib/github/fetchers";
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
 
   const code = request.nextUrl.searchParams.get("code");
   const state = request.nextUrl.searchParams.get("state");
-  const expected = await consumeOAuthState();
+  const { state: expected, next } = await consumeOAuthState();
   if (request.nextUrl.searchParams.get("error")) return fail("denied");
   if (!code || !state || !expected || state !== expected) return fail("state");
 
@@ -47,5 +48,5 @@ export async function GET(request: NextRequest) {
   const access = granted.includes("repo") && granted.includes("read:org") ? "org" : "personal";
 
   await startSession({ token: body.access_token, login: viewer.login, name: viewer.name, avatarUrl: viewer.avatarUrl, access });
-  return NextResponse.redirect(new URL(access === "personal" ? "/me" : "/", origin));
+  return NextResponse.redirect(new URL(safeNext(next) ?? (access === "personal" ? "/me" : "/"), origin));
 }

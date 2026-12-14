@@ -1,6 +1,7 @@
 import { connection, NextResponse, type NextRequest } from "next/server";
 import { randomState } from "@/lib/auth/seal";
-import { setOAuthState } from "@/lib/auth/session";
+import { safeNext } from "@/lib/auth/return-to";
+import { endSession, setOAuthState } from "@/lib/auth/session";
 import { ConfigError, getConfig } from "@/lib/config";
 
 /**
@@ -30,8 +31,12 @@ export async function GET(request: NextRequest) {
     throw error;
   }
   const mode = request.nextUrl.searchParams.get("mode") === "personal" ? "personal" : "org";
+  const next = safeNext(request.nextUrl.searchParams.get("next"));
+  const reauth = request.nextUrl.searchParams.get("reauth") === "1";
+  // A re-sign-in replaces a session GitHub no longer accepts: drop it first.
+  if (reauth) await endSession();
   const state = randomState();
-  await setOAuthState(state);
+  await setOAuthState(state, next, reauth);
 
   const origin = config.baseUrl ?? request.nextUrl.origin;
   const authorize = new URL("https://github.com/login/oauth/authorize");

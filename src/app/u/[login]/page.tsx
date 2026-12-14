@@ -18,14 +18,16 @@ export default function PublicWrapPage({ params, searchParams }: PageProps<"/u/[
   return (
     <Suspense fallback={<WrapSkeleton />}>
       {Promise.all([params, searchParams]).then(([{ login }, { year }]) => (
-        <PublicWrap login={decodeURIComponent(login)} year={parseYear(typeof year === "string" ? year : undefined)} />
+        <PublicWrap login={decodeURIComponent(login)} yearParam={typeof year === "string" ? year : undefined} />
       ))}
     </Suspense>
   );
 }
 
-async function PublicWrap({ login, year }: { login: string; year: number }) {
+async function PublicWrap({ login, yearParam }: { login: string; yearParam?: string }) {
+  // The default year depends on today's date: read it only once this is a live request.
   await connection();
+  const year = parseYear(yearParam);
   if (!isValidLogin(login)) return <DeniedNotice reason="user-not-found" />;
   return guarded(async () => {
     const wrap = await getPublicWrap(login, year, await visitorId());

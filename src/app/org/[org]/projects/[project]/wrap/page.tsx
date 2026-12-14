@@ -7,6 +7,7 @@ import { getSession } from "@/lib/auth/session";
 import { getProject } from "@/lib/data";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
+import { signInPath } from "@/lib/auth/return-to";
 import { projectPath } from "@/lib/wrap/projects";
 
 export async function generateMetadata({ params }: PageProps<"/org/[org]/projects/[project]/wrap">) {
@@ -30,19 +31,23 @@ export default function ProjectWrapPage({ params, searchParams }: PageProps<"/or
 }
 
 async function ProjectWrap({ org, slug, repos, year }: { org: string; slug: string; repos?: string; year: number }) {
+  const path = `/org/${encodeURIComponent(org)}/projects/${encodeURIComponent(slug)}/wrap?${new URLSearchParams({ ...(repos ? { repos } : {}), year: String(year) })}`;
   const session = await getSession();
-  if (!session) redirect("/api/auth/login");
+  if (!session) redirect(signInPath(path, "org"));
   if (!isValidLogin(org)) return <DeniedNotice reason="org-not-found" />;
-  return guarded(async () => {
-    const { access, project, stats } = await getProject(session, org, slug, repos, year);
-    return (
-      <ProjectStory
-        org={access.org.login}
-        year={year}
-        project={project}
-        stats={stats}
-        backHref={projectPath(access.org.login, project, year)}
-      />
-    );
-  });
+  return guarded(
+    async () => {
+      const { access, project, stats } = await getProject(session, org, slug, repos, year);
+      return (
+        <ProjectStory
+          org={access.org.login}
+          year={year}
+          project={project}
+          stats={stats}
+          backHref={projectPath(access.org.login, project, year)}
+        />
+      );
+    },
+    { path, mode: "org" },
+  );
 }

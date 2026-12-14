@@ -12,6 +12,7 @@ import { getSession, type Session } from "@/lib/auth/session";
 import { getProject } from "@/lib/data";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
+import { signInPath } from "@/lib/auth/return-to";
 import { projectPath, projectQuery } from "@/lib/wrap/projects";
 
 export async function generateMetadata({ params }: PageProps<"/org/[org]/projects/[project]">) {
@@ -35,10 +36,11 @@ export default function ProjectPage({ params, searchParams }: PageProps<"/org/[o
 }
 
 async function ProjectDashboard({ org, slug, repos, year }: { org: string; slug: string; repos?: string; year: number }) {
+  const path = `/org/${encodeURIComponent(org)}/projects/${encodeURIComponent(slug)}?${new URLSearchParams({ ...(repos ? { repos } : {}), year: String(year) })}`;
   const session = await getSession();
-  if (!session) redirect("/api/auth/login");
+  if (!session) redirect(signInPath(path, "org"));
   if (!isValidLogin(org)) return <DeniedNotice reason="org-not-found" />;
-  return guarded(() => ProjectBody({ session, org, slug, repos, year }));
+  return guarded(() => ProjectBody({ session, org, slug, repos, year }), { path, mode: "org" });
 }
 
 async function ProjectBody({
@@ -189,7 +191,11 @@ async function ProjectBody({
           requests merged in {year}.
           {stats.unlinkedCommits > 0 &&
             ` ${stats.unlinkedCommits.toLocaleString("en")} commits came from email addresses not linked to a GitHub account: counted in the totals, not ranked.`}
-          {activity.truncated && " Very busy repositories are sampled."} Refreshed every 15 minutes.
+          {activity.truncated && " Very busy repositories are sampled."}
+          {activity.missing?.length
+            ? ` GitHub didn't return the ${activity.missing.join(" or ")} this time, so they're left out.`
+            : ""}{" "}
+          Refreshed every 15 minutes.
         </p>
       </main>
       <SiteFooter />

@@ -133,6 +133,8 @@ export interface RawActivity {
   recognition?: RawRecognition;
   /** True when the fetchers hit a page cap, so detail lists are a sample of the year. */
   truncated: boolean;
+  /** Parts GitHub couldn't return this time (e.g. "reviews"); the wrap is built without them. */
+  missing?: string[];
 }
 
 export type CommitKind = "feat" | "fix" | "refactor" | "test" | "docs" | "chore" | "other";
@@ -168,6 +170,8 @@ export interface Wrap {
   /** Project name when the wrap covers one project's repositories only. */
   project: string | null;
   truncated: boolean;
+  /** Parts GitHub couldn't return this time; the cover says so. */
+  missing: string[];
   /** Contributions in private repos the viewer's token can't read: GitHub shares only this count. */
   restricted: number;
 

@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth/session";
 import { getProjectWrap, getViewer, getWrap } from "@/lib/data";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
+import { signInPath } from "@/lib/auth/return-to";
 import { projectPath } from "@/lib/wrap/projects";
 import { Loader, WRAP_STEPS } from "./loader";
 import { DeniedNotice } from "./notice";
@@ -23,25 +24,36 @@ export async function WrapLoader({
   project?: string;
   repos?: string;
 }) {
+  // This page, so signing in (or a quiet re-sign-in) brings the person back to it.
+  const query = new URLSearchParams();
+  if (typeof yearParam === "string") query.set("year", yearParam);
+  if (project) query.set("project", project);
+  if (repos) query.set("repos", repos);
+  const path = `${org && login ? `/org/${encodeURIComponent(org)}/${encodeURIComponent(login)}` : "/me"}${query.size ? `?${query}` : ""}`;
+  const mode = org ? "org" : "personal";
+
   const session = await getSession();
-  if (!session) redirect("/api/auth/login");
+  if (!session) redirect(signInPath(path, mode));
 
-  return guarded(async () => {
-    const who = login ?? (await getViewer(session)).login;
-    if (!isValidLogin(who)) return <DeniedNotice reason="user-not-found" />;
-    const year = parseYear(typeof yearParam === "string" ? yearParam : undefined);
+  return guarded(
+    async () => {
+      const who = login ?? (await getViewer(session)).login;
+      if (!isValidLogin(who)) return <DeniedNotice reason="user-not-found" />;
+      const year = parseYear(typeof yearParam === "string" ? yearParam : undefined);
 
-    if (org && project) {
-      // A project wrap has no share image of its own yet: the summary offers text.
-      const scoped = await getProjectWrap(session, org, who, project, repos, year);
-      return <WrapStory wrap={scoped.wrap} backHref={projectPath(org, scoped.project, year)} />;
-    }
+      if (org && project) {
+        // A project wrap has no share image of its own yet: the summary offers text.
+        const scoped = await getProjectWrap(session, org, who, project, repos, year);
+        return <WrapStory wrap={scoped.wrap} backHref={projectPath(org, scoped.project, year)} />;
+      }
 
-    const { wrap } = await getWrap(session, org, who, year);
+      const { wrap } = await getWrap(session, org, who, year);
 
-    const base = org ? `/api/card/${encodeURIComponent(org)}/${encodeURIComponent(who)}` : "/api/card/me";
-    return <WrapStory wrap={wrap} backHref={org ? `/org/${org}` : "/"} imageHref={`${base}?year=${year}`} />;
-  });
+      const base = org ? `/api/card/${encodeURIComponent(org)}/${encodeURIComponent(who)}` : "/api/card/me";
+      return <WrapStory wrap={wrap} backHref={org ? `/org/${org}` : "/"} imageHref={`${base}?year=${year}`} />;
+    },
+    { path, mode },
+  );
 }
 
 export function WrapSkeleton() {

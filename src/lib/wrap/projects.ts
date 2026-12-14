@@ -200,6 +200,8 @@ export interface ProjectActivity {
   openPullRequests: ProjectPullRequest[];
   /** True when a page cap was hit, so the history is a sample. */
   truncated: boolean;
+  /** Parts GitHub couldn't return this time (e.g. "pull requests"). */
+  missing?: string[];
 }
 
 const isBot = (login: string | null | undefined) =>
