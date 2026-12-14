@@ -98,7 +98,7 @@ function Nav() {
             <GitHubIcon className="size-4" /> Star on GitHub
           </a>
           <a
-            href="/api/auth/login?mode=personal"
+            href="/start"
             className="inline-flex h-10 items-center rounded-full bg-[var(--fg)] px-4 text-sm font-semibold text-[var(--bg)] hover:opacity-90"
           >
             Get my wrap
@@ -136,7 +136,7 @@ function Hero({ error }: { error?: string }) {
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <a
-              href="/api/auth/login?mode=personal"
+              href="/start"
               className="inline-flex h-14 items-center justify-center gap-3 rounded-full bg-vermilion px-7 text-lg font-semibold text-white shadow-[0_10px_30px_-10px_var(--color-vermilion)] transition hover:-translate-y-0.5"
             >
               <GitHubIcon /> Get my personal wrap
@@ -583,10 +583,7 @@ function FinalCta() {
       <div className="mx-auto flex max-w-6xl flex-col items-start gap-8 overflow-hidden rounded-[36px] bg-vermilion p-10 text-white sm:p-16 md:flex-row md:items-end md:justify-between">
         <h2 className="display max-w-2xl text-[clamp(44px,6vw,80px)]">The year is almost over. Go unwrap it.</h2>
         <div className="flex flex-wrap gap-3">
-          <a
-            href="/api/auth/login?mode=personal"
-            className="inline-flex h-14 items-center gap-2 rounded-full bg-white px-7 text-lg font-semibold text-ink"
-          >
+          <a href="/start" className="inline-flex h-14 items-center gap-2 rounded-full bg-white px-7 text-lg font-semibold text-ink">
             <GitHubIcon /> Get my wrap
           </a>
           <Link href="/demo" className="inline-flex h-14 items-center rounded-full border-2 border-white px-7 text-lg font-semibold">

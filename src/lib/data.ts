@@ -4,9 +4,11 @@ import { cached, isCached } from "./cache";
 import { allow } from "./rate-limit";
 import { getConfig } from "./config";
 import {
+  type PublicOrg,
   fetchActivity,
   fetchOrganization,
   fetchOrgRepositories,
+  fetchPublicOrgs,
   fetchProjectActivity,
   fetchTeamStats,
   fetchViewer,
@@ -257,4 +259,13 @@ export async function getPublicWrap(login: string, year: number, visitor: string
 export function getFeatured(): string[] {
   const { publicToken, featuredProfiles } = getConfig();
   return publicToken ? featuredProfiles : [];
+}
+
+/** Organizations to invite a personally signed-in person to see their rank in. Never fails a page. */
+export async function getTeamInvite(session: Session): Promise<PublicOrg[]> {
+  const { allowedOrgs } = getConfig();
+  const viewer = await getViewer(session).catch(() => null);
+  if (!viewer) return [];
+  const orgs = await cached(`${ns(session)}:public-orgs`, 60 * MINUTE, () => fetchPublicOrgs(session.token, viewer.login)).catch(() => []);
+  return orgs.filter((o) => !allowedOrgs || allowedOrgs.includes(o.login.toLowerCase()));
 }

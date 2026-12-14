@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { getProjectWrap, getViewer, getWrap } from "@/lib/data";
+import { getProjectWrap, getTeamInvite, getViewer, getWrap } from "@/lib/data";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
 import { signInPath } from "@/lib/auth/return-to";
@@ -48,9 +48,14 @@ export async function WrapLoader({
       }
 
       const { wrap } = await getWrap(session, org, who, year);
+      // Signed in personally, looking at their own year: invite them to see their team rank too.
+      const teamInvite =
+        !org && session.access === "personal" && !session.isDevToken
+          ? { orgs: await getTeamInvite(session), href: signInPath("/", "org") }
+          : undefined;
 
       const base = org ? `/api/card/${encodeURIComponent(org)}/${encodeURIComponent(who)}` : "/api/card/me";
-      return <WrapStory wrap={wrap} backHref={org ? `/org/${org}` : "/"} imageHref={`${base}?year=${year}`} />;
+      return <WrapStory wrap={wrap} backHref={org ? `/org/${org}` : "/"} imageHref={`${base}?year=${year}`} teamInvite={teamInvite} />;
     },
     { path, mode },
   );

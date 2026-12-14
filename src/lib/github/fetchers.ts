@@ -826,3 +826,24 @@ async function searchProjectPullRequests(token: string, queries: string[]): Prom
   }
   return { items, truncated };
 }
+
+// ---------------------------------------------------------------- team invite
+
+export interface PublicOrg {
+  login: string;
+  avatarUrl: string;
+}
+
+/**
+ * Organizations someone shows publicly on their profile. Needs no scope, so it works
+ * after a personal sign-in, when GitHub won't list private memberships.
+ */
+export async function fetchPublicOrgs(token: string, login: string): Promise<PublicOrg[]> {
+  const response = await fetch(`https://api.github.com/users/${encodeURIComponent(login)}/orgs?per_page=20`, {
+    headers: { Authorization: `bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "org-wrapped" },
+    cache: "no-store",
+  });
+  if (!response.ok) return [];
+  const orgs = (await response.json()) as { login: string; avatar_url: string }[];
+  return orgs.map((o) => ({ login: o.login, avatarUrl: o.avatar_url }));
+}

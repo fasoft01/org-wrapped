@@ -5,7 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { isValidLogin } from "@/lib/github/validate";
 
 /** "Just type a username": a public wrap, no sign-in. Styled as the prompt it imitates. */
-export function UsernameForm() {
+export function UsernameForm({
+  label = "Or just type a username, no sign-in:",
+  autoFocus = false,
+}: {
+  label?: string;
+  autoFocus?: boolean;
+}) {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +49,7 @@ export function UsernameForm() {
   return (
     <form onSubmit={submit} className="mt-6 max-w-xl" aria-label="Unwrap any GitHub username">
       <label htmlFor="unwrap-login" className="text-sm font-semibold">
-        Or just type a username, no sign-in:
+        {label}
       </label>
       <div className="mt-2 flex items-center gap-2 rounded-2xl bg-ink p-2 pl-4 font-mono text-paper shadow-[0_10px_30px_-15px_rgba(0,0,0,.6)] ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-vermilion">
         <span className="shrink-0 text-vermilion select-none" aria-hidden="true">
@@ -57,6 +63,7 @@ export function UsernameForm() {
         </span>
         <input
           ref={input}
+          autoFocus={autoFocus}
           id="unwrap-login"
           value={value}
           onChange={(e) => setValue(e.target.value)}

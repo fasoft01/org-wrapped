@@ -21,12 +21,20 @@ interface Props {
   publicNote?: string;
   /** A page others can open, sent along when sharing (public wraps and the demo). */
   shareLink?: string;
+  /** After a personal sign-in: invite them to switch to organization access and see their rank. */
+  teamInvite?: TeamInvite;
+}
+
+export interface TeamInvite {
+  /** Organizations they show publicly; empty for a general "on a team?" invite. */
+  orgs: { login: string; avatarUrl: string }[];
+  href: string;
 }
 
 const HOLD_TO_PAUSE_MS = 220;
 
 /** A person's wrap: their cards, a summary, and a soundtrack picked by their nickname. */
-export function WrapStory({ wrap, backHref, imageHref, publicNote, shareLink }: Props) {
+export function WrapStory({ wrap, backHref, imageHref, publicNote, shareLink, teamInvite }: Props) {
   const cards = useMemo<CardDef[]>(() => [...buildCards(wrap), summaryCard(wrap, imageHref, shareLink)], [wrap, imageHref, shareLink]);
   const restricted = wrap.restricted;
   return (
@@ -36,6 +44,7 @@ export function WrapStory({ wrap, backHref, imageHref, publicNote, shareLink }: 
       cover={{
         kicker: wrap.project ? `@${wrap.user.login} · ${wrap.project}` : `@${wrap.user.login}`,
         title: `Your ${wrap.year}, wrapped`,
+        invite: teamInvite,
         note:
           wrap.missing.length > 0
             ? `GitHub didn't return your ${listOf(wrap.missing)} this time, so they're left out. Everything else is here; reopen the wrap later to try again.`
@@ -56,6 +65,7 @@ export interface StoryCover {
   kicker: string;
   title: string;
   note?: string;
+  invite?: TeamInvite;
 }
 
 /** Plays any list of story cards: progress, tap and keyboard navigation, hold to pause, music. */
@@ -339,6 +349,7 @@ function Cover({ cover, trackTitle, onStart }: { cover: StoryCover; trackTitle: 
         <p className="text-center text-[3.4cqw] opacity-70">
           Soundtrack: “{trackTitle}”, composed live in your browser. Tap the sides or use the arrow keys.
         </p>
+        {cover.invite && <InviteCard invite={cover.invite} />}
         {cover.note && (
           <p role="note" className="rounded-[3cqw] bg-sun/15 px-[4cqw] py-[3cqw] text-center text-[3.4cqw] leading-snug text-sun">
             {cover.note}
@@ -421,5 +432,39 @@ function Summary({ w, stats, imageHref }: { w: Wrap; stats: SummaryStat[]; image
         {w.truncated && <p className="text-center text-[3.2cqw] opacity-60">Very busy year: timing stats use a sample of your commits.</p>}
       </div>
     </div>
+  );
+}
+
+/** "You're in acme on GitHub: see your rank." One tap switches to organization access. */
+function InviteCard({ invite }: { invite: TeamInvite }) {
+  const named = invite.orgs.slice(0, 2).map((o) => o.login);
+  const more = invite.orgs.length - named.length;
+  return (
+    <a
+      href={invite.href}
+      className="flex items-center gap-[3cqw] rounded-[3cqw] bg-white/[0.08] px-[4cqw] py-[3cqw] ring-1 ring-white/15 transition hover:bg-white/[0.14]"
+    >
+      {invite.orgs.length > 0 ? (
+        <span className="flex shrink-0 -space-x-[2cqw]">
+          {invite.orgs.slice(0, 3).map((o) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={o.login} src={`${o.avatarUrl}&s=64`} alt="" className="size-[8cqw] rounded-[2cqw] ring-[0.6cqw] ring-ink" />
+          ))}
+        </span>
+      ) : (
+        <span className="shrink-0 text-[6cqw]" aria-hidden="true">
+          🏆
+        </span>
+      )}
+      <span className="min-w-0 flex-1 text-left text-[3.4cqw] leading-snug">
+        <span className="block font-semibold">
+          {invite.orgs.length > 0
+            ? `You're in ${named.join(" and ")}${more > 0 ? ` and ${more} more` : ""} on GitHub`
+            : "On a team on GitHub?"}
+        </span>
+        <span className="block text-paper/70">See your team&apos;s leaderboard and where you rank.</span>
+      </span>
+      <span className="shrink-0 rounded-full bg-sun px-[3cqw] py-[1.5cqw] text-[3.2cqw] font-bold text-ink">Unlock →</span>
+    </a>
   );
 }
