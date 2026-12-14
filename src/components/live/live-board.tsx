@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { KINDS, RANGES, type Count, type FeedItem, type Range, type Snapshot } from "@/lib/activity/types";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { KINDS, type Count, type FeedItem, type Range, type Snapshot } from "@/lib/activity/types";
 import { Globe, type GlobePin, type GlobePing } from "./globe";
 import { Flag, Persona } from "./persona";
 import { ago, useActivity } from "./use-activity";
 
-const RANGE_ORDER: Range[] = ["live", "day", "week", "month"];
-const KICKER: Record<Range, string> = {
-  live: "Live, right now",
-  day: "In the last 24 hours",
-  week: "In the last 7 days",
-  month: "In the last 30 days",
-};
+const RANGE_TABS: { range: Range; label: string }[] = [
+  { range: "live", label: "Now" },
+  { range: "day", label: "Today" },
+  { range: "week", label: "Week" },
+  { range: "month", label: "Month" },
+];
 
 export function toPins(snapshot: Snapshot | null): GlobePin[] {
   return (snapshot?.places ?? []).map((p) => ({
@@ -54,7 +53,45 @@ export function useNow(every = 30_000) {
   return now;
 }
 
-/** The full live page: the numbers on the left, the globe on the right. */
+const n = (value: number) => value.toLocaleString("en");
+
+/** The sentence at the top, written for each range. */
+function Headline({ snapshot, range }: { snapshot: Snapshot | null; range: Range }) {
+  if (!snapshot) return <div className="h-[clamp(96px,11vw,150px)] max-w-3xl animate-pulse rounded-2xl bg-[var(--line)]" />;
+  const people = snapshot.people;
+  const big = (value: number) => <span className="text-vermilion">{n(value)}</span>;
+  const who = people === 1 ? "person" : "people";
+  const places = snapshot.countries.length;
+  const where = places > 0 && (
+    <>
+      {" "}
+      in {big(places)} {places === 1 ? "country" : "countries"}
+    </>
+  );
+  const when = { live: "Right now", day: "Today", week: "This week", month: "This month" }[range];
+  return (
+    <h1 className="display max-w-4xl text-[clamp(40px,6.4vw,88px)] leading-[0.9]">
+      {range === "live" ? (
+        people === 0 ? (
+          <>The world is between wraps.</>
+        ) : (
+          <>
+            {when}, {big(people)} {who} {people === 1 ? "is" : "are"} opening their wrap{people === 1 ? "" : "s"}
+            {where}.
+          </>
+        )
+      ) : (
+        <>
+          {when}, {big(people)} {who} opened {big(snapshot.wraps)}
+          {snapshot.truncated ? "+" : ""} {snapshot.wraps === 1 ? "wrap" : "wraps"}
+          {where}.
+        </>
+      )}
+    </h1>
+  );
+}
+
+/** /live: the sentence, the globe on the table, the printed tallies, and the ticker tape. */
 export function LiveBoard() {
   const [range, setRange] = useState<Range>("live");
   const { snapshot, error } = useActivity(range);
@@ -63,37 +100,81 @@ export function LiveBoard() {
   const pings = useMemo(() => toPings(snapshot), [snapshot]);
 
   return (
-    <div className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[minmax(0,27rem)_1fr]">
-      <aside className="relative z-10 flex flex-col gap-4">
-        <RangeTabs range={range} onChange={setRange} />
-        <SummaryCard snapshot={snapshot} range={range} error={error} />
-        <ActivityTicker feed={snapshot?.feed ?? []} live={range === "live"} />
-        <Credit sample={snapshot?.sample ?? false} />
-      </aside>
-      <section aria-label="Globe" className="relative order-first -mx-4 min-h-[24rem] sm:mx-0 sm:min-h-[30rem] lg:order-none lg:min-h-0">
-        <Globe pins={pins} countries={countries} pings={pings} controls />
+    <>
+      <section className="flex flex-col gap-6 pt-4 pb-8 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <OnAir range={range} />
+          <div className="mt-4">
+            <Headline snapshot={snapshot} range={range} />
+          </div>
+          {error && <p className="mt-3 font-mono text-sm text-vermilion">{error}</p>}
+          {snapshot && range === "live" && snapshot.people === 0 && (
+            <p className="mt-3 text-[var(--muted)]">Nobody in the last half hour. Today&apos;s tally is one tap away.</p>
+          )}
+        </div>
+        <RangeTickets range={range} onChange={setRange} />
       </section>
-    </div>
+
+      <section className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="relative min-h-[24rem] overflow-hidden rounded-[2rem] border-2 border-ink bg-[var(--surface)] bg-[radial-gradient(var(--line)_1px,transparent_1px)] [background-size:18px_18px] sm:min-h-[34rem] lg:h-[clamp(34rem,72vh,44rem)] lg:min-h-0">
+          <Globe pins={pins} countries={countries} pings={pings} controls initial={{ lat: 8, lon: 22 }} />
+        </div>
+        <div className="grid content-start gap-6 sm:grid-cols-3 lg:grid-cols-1">
+          <Tally title="Where" accent="vermilion" tilt="-1.2deg" items={snapshot?.countries ?? []} flag />
+          <Tally title="Arrived via" accent="cobalt" tilt="0.8deg" items={snapshot?.sources ?? []} />
+          <Tally title="On a" accent="sun" tilt="-0.6deg" items={snapshot?.devices ?? []} />
+        </div>
+      </section>
+
+      <TickerTape feed={snapshot?.feed ?? []} />
+
+      <p className="mt-4 mb-2 text-sm text-[var(--muted)]">
+        {snapshot?.sample ? (
+          <>
+            <b className="text-[var(--fg)]">Practice run:</b> these are made-up wraps. Add PostHog to the deployment and real ones appear
+            here.
+          </>
+        ) : (
+          <>Counted anonymously with PostHog: a city, never a name. No cookies.</>
+        )}
+      </p>
+    </>
   );
 }
 
-function RangeTabs({ range, onChange }: { range: Range; onChange: (r: Range) => void }) {
+function OnAir({ range }: { range: Range }) {
+  const live = range === "live";
   return (
-    <div role="tablist" aria-label="Time range" className="flex w-max gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1.5">
-      {RANGE_ORDER.map((r) => {
-        const selected = r === range;
+    <span
+      className={`inline-flex items-center gap-2 rounded-md border-2 px-2.5 py-1 font-mono text-xs font-bold tracking-widest uppercase ${
+        live ? "border-vermilion text-vermilion" : "border-[var(--fg)] text-[var(--fg)]"
+      }`}
+    >
+      {live && <span className="size-2 animate-pulse rounded-full bg-vermilion" aria-hidden="true" />}
+      {live ? "On air" : "The tally"}
+    </span>
+  );
+}
+
+/** The range picker: four tickets, the chosen one inked in. */
+function RangeTickets({ range, onChange }: { range: Range; onChange: (r: Range) => void }) {
+  return (
+    <div role="tablist" aria-label="Time range" className="flex gap-2">
+      {RANGE_TABS.map((tab) => {
+        const selected = tab.range === range;
         return (
           <button
-            key={r}
+            key={tab.range}
             role="tab"
             aria-selected={selected}
-            onClick={() => onChange(r)}
-            className={`flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold transition ${
-              selected ? "bg-vermilion text-white shadow-[0_6px_24px_rgba(255,74,28,0.35)]" : "text-paper/60 hover:text-paper"
+            onClick={() => onChange(tab.range)}
+            className={`h-12 rounded-lg border-2 border-ink px-4 font-display text-xl font-black tracking-tight transition ${
+              selected
+                ? "-translate-y-0.5 bg-ink text-paper shadow-[3px_3px_0_var(--color-vermilion)]"
+                : "bg-[var(--surface)] text-[var(--fg)] hover:-translate-y-0.5 hover:shadow-[3px_3px_0_#121110]"
             }`}
           >
-            {r === "live" && <LiveDot on={selected} />}
-            {RANGES[r].label}
+            {tab.label}
           </button>
         );
       })}
@@ -101,140 +182,88 @@ function RangeTabs({ range, onChange }: { range: Range; onChange: (r: Range) => 
   );
 }
 
-function LiveDot({ on = true, className = "" }: { on?: boolean; className?: string }) {
-  return (
-    <span className={`relative grid size-2.5 place-items-center ${className}`} aria-hidden="true">
-      {on && <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-70" />}
-      <span className="relative size-2.5 rounded-full bg-current" />
-    </span>
-  );
-}
+const ACCENTS = {
+  vermilion: { bar: "bg-vermilion", shadow: "shadow-[6px_6px_0_var(--color-vermilion)]" },
+  cobalt: { bar: "bg-cobalt", shadow: "shadow-[6px_6px_0_var(--color-cobalt)]" },
+  sun: { bar: "bg-sun", shadow: "shadow-[6px_6px_0_var(--color-sun)]" },
+};
 
-function SummaryCard({ snapshot, range, error }: { snapshot: Snapshot | null; range: Range; error: string | null }) {
-  const people = snapshot?.people ?? 0;
-  const plural = people === 1 ? "developer" : "developers";
+/** A printed card: a title and a short bar chart. */
+function Tally({
+  title,
+  items,
+  accent,
+  tilt,
+  flag = false,
+}: {
+  title: string;
+  items: Count[];
+  accent: keyof typeof ACCENTS;
+  tilt: string;
+  flag?: boolean;
+}) {
+  const top = items.slice(0, 5);
+  const max = Math.max(1, ...top.map((i) => i.count));
+  const rest = items.length - top.length;
+  const style = ACCENTS[accent];
   return (
-    <div className="overflow-hidden rounded-3xl border border-white/10 bg-white/[0.035] backdrop-blur">
-      <div className="p-6">
-        <p className="font-mono text-xs font-bold tracking-[0.2em] text-sun uppercase">{KICKER[range]}</p>
-        {snapshot ? (
-          <h1 className="display mt-3 text-[clamp(34px,4.2vw,46px)] leading-[0.95]">
-            {range === "live" && <LiveDot className="mr-3 inline-grid align-middle text-[#3ddc84]" />}
-            <span className="text-vermilion">{people.toLocaleString("en")}</span> {plural} {range === "live" ? "unwrapping" : "unwrapped"}
-            {range !== "live" && (
-              <span className="mt-2 block font-sans text-base font-normal tracking-normal text-paper/60">
-                {snapshot.wraps.toLocaleString("en")}
-                {snapshot.truncated ? "+" : ""} {snapshot.wraps === 1 ? "wrap" : "wraps"} opened in {snapshot.countries.length}{" "}
-                {snapshot.countries.length === 1 ? "country" : "countries"}
-              </span>
-            )}
-          </h1>
-        ) : (
-          <div className="mt-3 h-[88px] animate-pulse rounded-xl bg-white/5" />
-        )}
-        {error && <p className="mt-3 text-sm text-sun">{error}</p>}
-        {snapshot && range === "live" && people === 0 && (
-          <p className="mt-3 text-sm text-paper/60">Quiet this half hour. Switch to 24 hours to see who came by today.</p>
-        )}
-      </div>
-      <div className="space-y-5 border-t border-white/10 p-6">
-        <Chips title="Countries" items={snapshot?.countries ?? []} flag />
-        <Chips title="Came from" items={snapshot?.sources ?? []} />
-        <Chips title="Devices" items={snapshot?.devices ?? []} />
-      </div>
-    </div>
-  );
-}
-
-function Chips({ title, items, flag = false }: { title: string; items: Count[]; flag?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const limit = 3;
-  const shown = open ? items : items.slice(0, limit);
-  return (
-    <div>
-      <p className="font-mono text-[11px] font-bold tracking-[0.2em] text-paper/45 uppercase">{title}</p>
-      {items.length === 0 ? (
-        <p className="mt-2 text-sm text-paper/35">Nothing yet</p>
+    <div className={`rounded-2xl border-2 border-ink bg-[var(--surface)] p-5 text-[var(--fg)] ${style.shadow}`} style={{ rotate: tilt }}>
+      <h2 className="display text-3xl">{title}</h2>
+      {top.length === 0 ? (
+        <p className="mt-3 font-mono text-sm text-[var(--muted)]">nothing yet</p>
       ) : (
-        <ul className="mt-2 flex flex-wrap gap-2">
-          {shown.map((item) => (
-            <li key={item.key} className="flex h-9 items-center gap-2 rounded-xl bg-white/[0.06] px-3 text-sm font-semibold">
-              {flag && <Flag code={item.key} className="text-base" />}
-              <span className="max-w-40 truncate">{item.label}</span>
-              <span className="font-normal text-paper/50">{item.count.toLocaleString("en")}</span>
+        <ul className="mt-3 space-y-2.5">
+          {top.map((item) => (
+            <li key={item.key}>
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="flex min-w-0 items-center gap-2 font-semibold">
+                  {flag && <Flag code={item.key} />}
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <span className="font-mono text-xs tabular-nums">{n(item.count)}</span>
+              </div>
+              <div className="mt-1 h-2 rounded-full bg-[var(--line)]">
+                <div className={`h-2 rounded-full ${style.bar}`} style={{ width: `${Math.max(6, (item.count / max) * 100)}%` }} />
+              </div>
             </li>
           ))}
-          {items.length > limit && (
-            <li>
-              <button
-                type="button"
-                onClick={() => setOpen((o) => !o)}
-                aria-expanded={open}
-                className="h-9 rounded-xl bg-white/[0.06] px-3 text-sm font-bold text-sun transition hover:bg-white/10"
-              >
-                {open ? "Less" : `+${items.length - limit}`}
-              </button>
-            </li>
-          )}
         </ul>
       )}
+      {rest > 0 && <p className="mt-3 font-mono text-xs text-[var(--muted)]">and {rest} more</p>}
     </div>
   );
 }
 
-/** One line at a time from the latest activity, cycling. */
-function ActivityTicker({ feed, live }: { feed: FeedItem[]; live: boolean }) {
+/** The latest wraps, running past on a strip of ticker tape. */
+export function TickerTape({ feed, className = "" }: { feed: FeedItem[]; className?: string }) {
   const now = useNow();
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (feed.length < 2) return;
-    const id = setInterval(() => setIndex((i) => i + 1), 4500);
-    return () => clearInterval(id);
-  }, [feed.length]);
   if (feed.length === 0) return null;
-  const item = feed[index % feed.length];
-  const where = item.city ?? item.countryName;
+  const items: ReactNode[] = feed.map((f) => (
+    <span key={f.id} className="flex shrink-0 items-center gap-2.5 px-6">
+      <span className="block overflow-hidden rounded-[5px] border border-paper/40">
+        <Persona seed={f.visitor} size={18} />
+      </span>
+      <Flag code={f.country} />
+      <b>{f.city ?? f.countryName ?? "Somewhere"}</b>
+      <span className="text-paper/70">{KINDS[f.kind]}</span>
+      {now !== null && <span className="font-mono text-xs text-sun">{ago(f.at, now)}</span>}
+      <span className="pl-4 text-vermilion" aria-hidden="true">
+        ✦
+      </span>
+    </span>
+  ));
   return (
-    <div className="rounded-3xl border border-white/10 bg-white/[0.035] p-4 backdrop-blur" aria-live={live ? "polite" : "off"}>
-      <div key={item.id} className="flex animate-fade items-center gap-3">
-        <span className="relative shrink-0">
-          <span className="block overflow-hidden rounded-full ring-2 ring-white/10">
-            <Persona seed={item.visitor} size={40} />
-          </span>
-          <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-night text-xs">
-            <Flag code={item.country} />
-          </span>
-        </span>
-        <p className="leading-snug">
-          <b>A developer</b>
-          <span className="text-paper/60">
-            {where ? ` from ${where}` : ""} {KINDS[item.kind]}
-          </span>
-          <span className="block text-sm text-paper/40">{now === null ? "\u00a0" : ago(item.at, now)}</span>
-        </p>
+    <div
+      className={`relative mt-10 -rotate-1 overflow-hidden border-y-2 border-ink bg-ink py-3 text-paper ${className}`}
+      aria-label="Latest wraps"
+      role="marquee"
+    >
+      <div className="marquee flex w-max">
+        <div className="flex">{items}</div>
+        <div className="flex" aria-hidden="true">
+          {items}
+        </div>
       </div>
-    </div>
-  );
-}
-
-function Credit({ sample }: { sample: boolean }) {
-  return (
-    <div className="mt-auto flex flex-wrap items-center gap-3 text-sm text-paper/50">
-      {sample ? (
-        <span className="rounded-full border border-sun/30 bg-sun/10 px-4 py-2 text-sun">
-          Sample data. Connect PostHog to show real visitors.
-        </span>
-      ) : (
-        <a
-          href="https://posthog.com"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 hover:border-white/30 hover:text-paper"
-        >
-          Live data by <b className="text-paper">PostHog</b> ↗
-        </a>
-      )}
-      <span>Anonymous: no names, no cookies, city-level only.</span>
     </div>
   );
 }

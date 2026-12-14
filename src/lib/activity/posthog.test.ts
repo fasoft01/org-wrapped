@@ -80,6 +80,13 @@ describe("queryEvents", () => {
       vi.fn(async () => new Response("nope", { status: 403 })),
     );
     await expect(queryEvents(posthogConfig(ENV)!, "day")).rejects.toThrow("403");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ code: "permission_denied", detail: "You don't have access to the project." }, { status: 403 })),
+    );
+    await expect(queryEvents(posthogConfig(ENV)!, "day")).rejects.toThrow(
+      "PostHog query answered 403: permission_denied - You don't have access to the project.",
+    );
   });
 });
 

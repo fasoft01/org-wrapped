@@ -56,7 +56,15 @@ export async function capture(
     }),
     signal: AbortSignal.timeout(4000),
   });
-  if (!response.ok) throw new Error(`PostHog capture answered ${response.status}`);
+  if (!response.ok) throw new Error(`PostHog capture answered ${response.status}${await reason(response)}`);
+}
+
+/** PostHog's own explanation of a refusal ("detail"), for the server log. It never echoes keys. */
+async function reason(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as { detail?: unknown; code?: unknown } | null;
+  const detail = typeof body?.detail === "string" ? body.detail.slice(0, 300) : "";
+  const code = typeof body?.code === "string" ? body.code : "";
+  return detail || code ? `: ${[code, detail].filter(Boolean).join(" - ")}` : "";
 }
 
 export const QUERY_LIMIT = 10_000;
@@ -86,7 +94,7 @@ export async function queryEvents(config: PostHogConfig, range: Range): Promise<
     signal: AbortSignal.timeout(15_000),
     cache: "no-store",
   });
-  if (!response.ok) throw new Error(`PostHog query answered ${response.status}`);
+  if (!response.ok) throw new Error(`PostHog query answered ${response.status}${await reason(response)}`);
   const body = (await response.json()) as { results?: unknown[][] };
   const rows = Array.isArray(body.results) ? body.results : [];
   const events = rows.flatMap((row): ActivityEvent[] => {

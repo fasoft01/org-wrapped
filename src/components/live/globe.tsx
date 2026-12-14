@@ -288,8 +288,8 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
     });
     io.observe(wrap);
 
-    const ALPHA = [0.16, 0.26, 0.4, 0.58];
-    const ACTIVE_ALPHA = [0.5, 0.7, 0.88, 1];
+    const ALPHA = [0.2, 0.34, 0.5, 0.7];
+    const ACTIVE_ALPHA = [0.6, 0.78, 0.92, 1];
     let raf = 0;
     let last = performance.now();
     let bucketShown = 1;
@@ -332,33 +332,32 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
       // ---- paint
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      const R = (Math.min(width, height) / 2) * 0.84 * v.zoom;
-      const cx = width / 2;
-      const cy = height / 2;
+      const R = (Math.min(width, height) / 2) * 0.8 * v.zoom;
+      const cx = width / 2 - R * 0.02;
+      const cy = height / 2 - R * 0.02;
 
-      // Atmosphere.
-      const glow = ctx.createRadialGradient(cx, cy, R * 0.92, cx, cy, R * 1.32);
-      glow.addColorStop(0, "rgba(255, 74, 28, 0.32)");
-      glow.addColorStop(0.35, "rgba(255, 74, 28, 0.10)");
-      glow.addColorStop(1, "rgba(255, 74, 28, 0)");
-      ctx.fillStyle = glow;
+      // A misregistered second colour: a flat vermilion disc under the print, like a riso poster.
+      const off = Math.max(5, R * 0.045);
+      ctx.fillStyle = "#ff4a1c";
       ctx.beginPath();
-      ctx.arc(cx, cy, R * 1.32, 0, Math.PI * 2);
+      ctx.arc(cx + off, cy + off, R, 0, Math.PI * 2);
       ctx.fill();
 
-      // The sphere, lit from the top left.
-      const body = ctx.createRadialGradient(cx - R * 0.38, cy - R * 0.42, R * 0.05, cx, cy, R);
-      body.addColorStop(0, "#24202e");
-      body.addColorStop(0.65, "#15121c");
-      body.addColorStop(1, "#0b0a10");
+      // The paper sphere, a touch brighter where the light falls.
+      const body = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
+      body.addColorStop(0, "#fffdf8");
+      body.addColorStop(0.7, "#f4eee3");
+      body.addColorStop(1, "#e3d9c8");
       ctx.fillStyle = body;
       ctx.beginPath();
       ctx.arc(cx, cy, R, 0, Math.PI * 2);
       ctx.fill();
 
-      // Graticule.
-      ctx.strokeStyle = "rgba(243, 238, 230, 0.07)";
+      // Graticule, dotted like a printed chart.
+      ctx.save();
+      ctx.strokeStyle = "rgba(18, 17, 16, 0.14)";
       ctx.lineWidth = 1;
+      ctx.setLineDash([1.5, 5]);
       ctx.beginPath();
       const line = (points: [number, number][]) => {
         let pen = false;
@@ -378,8 +377,9 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
       for (let lon = -180; lon < 180; lon += 30) line(Array.from({ length: 46 }, (_, i) => [-90 + i * 4, lon]));
       for (let lat = -60; lat <= 60; lat += 30) line(Array.from({ length: 91 }, (_, i) => [lat, -180 + i * 4]));
       ctx.stroke();
+      ctx.restore();
 
-      // Land, as dots: three colours (land, active, hovered) × four depths.
+      // Land in ink dots; countries with wraps in vermilion, the one under the pointer in cobalt.
       const paths = Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => new Path2D()));
       const lam0 = v.lon * D2R;
       const sinP0 = Math.sin(v.lat * D2R);
@@ -396,41 +396,26 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
         const y = cosP0 * land.sinLat[i] - sinP0 * land.cosLat[i] * cosDl;
         const c = land.country[i];
         const group = c === hovered ? 2 : active[c] ? 1 : 0;
-        const r = base * (0.55 + 0.45 * z) * (group ? 1.15 : 1);
+        const r = base * (0.55 + 0.45 * z) * (group ? 1.2 : 1);
         const sx = cx + R * x;
         const sy = cy - R * y;
         const path = paths[group][Math.min(3, Math.floor(z * 4))];
         path.moveTo(sx + r, sy);
         path.arc(sx, sy, r, 0, Math.PI * 2);
       }
-      for (let d = 0; d < 4; d++) {
-        ctx.fillStyle = `rgba(243, 238, 230, ${ALPHA[d]})`;
-        ctx.fill(paths[0][d]);
+      const INK = ["18, 17, 16", "255, 74, 28", "31, 60, 255"];
+      for (let g = 0; g < 3; g++) {
+        for (let d = 0; d < 4; d++) {
+          ctx.fillStyle = `rgba(${INK[g]}, ${(g ? ACTIVE_ALPHA : ALPHA)[d]})`;
+          ctx.fill(paths[g][d]);
+        }
       }
-      ctx.save();
-      ctx.shadowColor = "rgba(255, 106, 61, 0.9)";
-      ctx.shadowBlur = 6;
-      for (let d = 0; d < 4; d++) {
-        ctx.fillStyle = `rgba(255, 106, 61, ${ACTIVE_ALPHA[d]})`;
-        ctx.fill(paths[1][d]);
-      }
-      ctx.shadowColor = "rgba(255, 216, 74, 0.9)";
-      for (let d = 0; d < 4; d++) {
-        ctx.fillStyle = `rgba(255, 216, 74, ${ACTIVE_ALPHA[d]})`;
-        ctx.fill(paths[2][d]);
-      }
-      ctx.restore();
 
-      // Limb: a soft shadow on the edge and a thin lit rim.
-      const limb = ctx.createRadialGradient(cx, cy, R * 0.7, cx, cy, R);
-      limb.addColorStop(0, "rgba(11, 10, 16, 0)");
-      limb.addColorStop(1, "rgba(11, 10, 16, 0.55)");
-      ctx.fillStyle = limb;
+      // A firm ink outline.
+      ctx.strokeStyle = "#121110";
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255, 106, 61, 0.45)";
-      ctx.lineWidth = 1.25;
       ctx.stroke();
 
       // Pings: rings rippling out from new activity.
@@ -445,7 +430,7 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
         for (const offset of [0, 0.3]) {
           const t = age / PING_MS - offset;
           if (t <= 0 || t >= 1) continue;
-          ctx.strokeStyle = `rgba(255, 216, 74, ${(1 - t) * 0.9})`;
+          ctx.strokeStyle = `rgba(31, 60, 255, ${(1 - t) * 0.85})`;
           ctx.lineWidth = 2 * (1 - t) + 0.5;
           ctx.beginPath();
           ctx.arc(sx, sy, 4 + t * 34 * Math.sqrt(v.zoom), 0, Math.PI * 2);
@@ -486,7 +471,7 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
 
   const radius = () => {
     const rect = wrapRef.current!.getBoundingClientRect();
-    return { rect, R: (Math.min(rect.width, rect.height) / 2) * 0.84 * view.current.zoom };
+    return { rect, R: (Math.min(rect.width, rect.height) / 2) * 0.8 * view.current.zoom };
   };
 
   const countryAt = (clientX: number, clientY: number): number => {
@@ -641,7 +626,7 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
 
   const focusPin = (c: Cluster) => animateTo({ lat: clamp(c.lat, -60, 60), lon: c.lon, zoom: Math.max(view.current.zoom, 1.7) });
 
-  const size = compact ? 26 : 34;
+  const sticker = compact ? 26 : 32;
   const hovered = hover?.kind === "country" ? countries[hover.code] : 0;
 
   return (
@@ -651,7 +636,7 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
       tabIndex={0}
       role="application"
       aria-roledescription="globe"
-      aria-label="Globe of where people are unwrapping right now. Drag to spin, arrow keys to turn, plus and minus to zoom."
+      aria-label="Globe of where wraps are opening. Drag to spin, arrow keys to turn, plus and minus to zoom."
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -663,67 +648,56 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
 
       {!land && (
         <div className="absolute inset-0 grid place-items-center">
-          <div className="aspect-square w-[62%] animate-pulse rounded-full bg-[radial-gradient(circle_at_35%_30%,#24202e,#0b0a10_70%)] shadow-[0_0_80px_rgba(255,74,28,0.25)]" />
-          {failed && <p className="absolute text-sm text-paper/60">The map didn&apos;t load. Refresh to try again.</p>}
+          <div className="aspect-square w-[60%] animate-pulse rounded-full border-2 border-ink bg-paper shadow-[10px_10px_0_var(--color-vermilion)]" />
+          {failed && <p className="absolute text-sm text-ink">The map didn&apos;t load. Refresh to try again.</p>}
         </div>
       )}
 
       {land &&
-        clusters.map((c) => {
-          const shown = c.visitors.slice(0, compact ? 2 : 3);
-          const more = c.people - shown.length;
-          return (
-            <button
-              key={c.key}
-              type="button"
-              data-pin
-              ref={(el) => {
-                if (el) markerEls.current.set(c.key, el);
-                else markerEls.current.delete(c.key);
+        clusters.map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            data-pin
+            ref={(el) => {
+              if (el) markerEls.current.set(c.key, el);
+              else markerEls.current.delete(c.key);
+            }}
+            onClick={() => focusPin(c)}
+            onPointerEnter={(e) => {
+              const rect = wrapRef.current!.getBoundingClientRect();
+              setHover({ kind: "pin", x: e.clientX - rect.left, y: e.clientY - rect.top, pin: c });
+            }}
+            onPointerLeave={() => setHover((h) => (h?.kind === "pin" ? null : h))}
+            className="absolute top-0 left-0 opacity-0 will-change-transform"
+            aria-label={`${c.people} ${c.people === 1 ? "person" : "people"} in ${c.places.map((p) => p.title).join(", ")}`}
+          >
+            {/* A round sticker with the head count, slapped on at a slight angle. */}
+            <span
+              className="grid place-items-center rounded-full border-2 border-ink bg-vermilion font-display font-black text-white shadow-[2px_2px_0_#121110] transition-transform hover:scale-110"
+              style={{
+                minWidth: sticker,
+                height: sticker,
+                padding: "0 6px",
+                fontSize: sticker * (c.people > 99 ? 0.42 : 0.52),
+                rotate: `${tilt(c.key)}deg`,
               }}
-              onClick={() => focusPin(c)}
-              onPointerEnter={(e) => {
-                const rect = wrapRef.current!.getBoundingClientRect();
-                setHover({ kind: "pin", x: e.clientX - rect.left, y: e.clientY - rect.top, pin: c });
-              }}
-              onPointerLeave={() => setHover((h) => (h?.kind === "pin" ? null : h))}
-              className="group absolute top-0 left-0 opacity-0 transition-[filter] will-change-transform hover:brightness-110"
-              aria-label={`${c.people} ${c.people === 1 ? "person" : "people"} in ${c.places.map((p) => p.title).join(", ")}`}
             >
-              <span className="relative flex items-center">
-                <span className="absolute -inset-1.5 animate-ping rounded-full bg-vermilion/25 [animation-duration:2.4s]" />
-                {shown.map((seed, i) => (
-                  <span
-                    key={seed}
-                    className="relative block overflow-hidden rounded-full shadow-[0_4px_14px_rgba(0,0,0,0.55)] ring-2 ring-vermilion"
-                    style={{ width: size, height: size, marginLeft: i ? -size * 0.38 : 0, zIndex: 3 - i }}
-                  >
-                    <Persona seed={seed} size={size} />
-                  </span>
-                ))}
-                {more > 0 && (
-                  <span
-                    className="relative -ml-2 grid min-w-7 place-items-center rounded-full bg-sun px-1.5 text-[11px] leading-6 font-bold text-ink shadow-[0_4px_14px_rgba(0,0,0,0.5)]"
-                    style={{ zIndex: 4 }}
-                  >
-                    +{more}
-                  </span>
-                )}
-              </span>
-            </button>
-          );
-        })}
+              {c.people > 999 ? `${Math.round(c.people / 100) / 10}k` : c.people}
+            </span>
+          </button>
+        ))}
 
       {hover && (
         <div
-          className="pointer-events-none absolute z-[200] w-max max-w-64 rounded-xl border border-white/10 bg-[#16131d]/95 px-3 py-2 text-sm text-paper shadow-2xl backdrop-blur"
-          style={{ left: hover.x, top: hover.y, transform: "translate(-50%, calc(-100% - 14px))" }}
+          className="pointer-events-none absolute z-[200] w-max max-w-72 rounded-lg border-2 border-ink bg-paper px-3 py-2 text-sm text-ink shadow-[4px_4px_0_#121110]"
+          style={{ left: hover.x, top: hover.y, transform: "translate(-50%, calc(-100% - 16px))" }}
         >
           {hover.kind === "country" ? (
             <div className="flex items-center gap-2">
               <Flag code={hover.code} />
               <span className="font-semibold">{hover.name}</span>
-              <span className="text-paper/60">{hovered ? `${hovered} ${hovered === 1 ? "person" : "people"}` : "no one yet"}</span>
+              <span className="font-mono text-xs text-ink/60">{hovered ? `${hovered} unwrapping` : "none yet"}</span>
             </div>
           ) : (
             <div>
@@ -735,9 +709,18 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
                   .join(", ")}
                 {hover.pin.places.length > 3 && ` +${hover.pin.places.length - 3}`}
               </div>
-              <div className="mt-0.5 text-paper/60">
-                {hover.pin.people} {hover.pin.people === 1 ? "person" : "people"} · {hover.pin.wraps}{" "}
-                {hover.pin.wraps === 1 ? "wrap" : "wraps"}
+              <div className="mt-1.5 flex items-center gap-2">
+                <span className="flex">
+                  {hover.pin.visitors.slice(0, 5).map((seed, i) => (
+                    <span key={seed} className="block overflow-hidden rounded-[5px] border border-ink" style={{ marginLeft: i ? -4 : 0 }}>
+                      <Persona seed={seed} size={20} />
+                    </span>
+                  ))}
+                </span>
+                <span className="font-mono text-xs text-ink/60">
+                  {hover.pin.people} {hover.pin.people === 1 ? "person" : "people"}, {hover.pin.wraps}{" "}
+                  {hover.pin.wraps === 1 ? "wrap" : "wraps"}
+                </span>
               </div>
             </div>
           )}
@@ -746,29 +729,36 @@ export function Globe({ pins, countries, pings = [], initial, controls = false, 
 
       {controls && (
         <>
-          <div className="absolute right-4 bottom-4 z-[150] flex flex-col gap-2">
-            <ControlButton label="Zoom in" onClick={zoomIn}>
-              +
-            </ControlButton>
+          <div className="absolute top-3 right-3 z-[150] flex overflow-hidden rounded-full border-2 border-ink bg-paper text-ink shadow-[3px_3px_0_#121110]">
             <ControlButton label="Zoom out" onClick={zoomOut}>
               −
             </ControlButton>
-            <ControlButton label="Reset view" onClick={resetView}>
-              ↻
+            <ControlButton label="Back to the start" onClick={resetView}>
+              ⌂
+            </ControlButton>
+            <ControlButton label="Zoom in" onClick={zoomIn}>
+              +
             </ControlButton>
           </div>
           <p
-            className={`pointer-events-none absolute inset-x-0 bottom-4 z-[150] text-center font-mono text-[11px] tracking-[0.2em] uppercase transition-colors ${
-              hint ? "text-sun" : "text-paper/40"
+            className={`pointer-events-none absolute bottom-3 left-3 z-[150] rounded-md px-2 py-1 font-mono text-[11px] transition-colors ${
+              hint ? "bg-sun text-ink" : "text-[var(--muted)]"
             }`}
           >
-            Drag to spin · <span className="pointer-coarse:hidden">{hint ? "hold ⌘/Ctrl to zoom" : "⌘/Ctrl + scroll to zoom"}</span>
+            spin it · <span className="pointer-coarse:hidden">{hint ? "hold ⌘ or Ctrl while scrolling" : "⌘/Ctrl-scroll to zoom"}</span>
             <span className="hidden pointer-coarse:inline">pinch to zoom</span>
           </p>
         </>
       )}
     </div>
   );
+}
+
+/** A sticker's angle, the same for a place every time. */
+function tilt(key: string) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return (Math.abs(h) % 17) - 8;
 }
 
 function ControlButton({ label, onClick, children }: { label: string; onClick: () => void; children: string }) {
@@ -779,7 +769,7 @@ function ControlButton({ label, onClick, children }: { label: string; onClick: (
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="grid size-11 place-items-center rounded-full border border-white/15 bg-[#16131d]/80 text-xl text-paper backdrop-blur transition hover:border-vermilion hover:text-vermilion"
+      className="grid h-10 w-11 place-items-center text-xl font-bold transition hover:bg-sun"
     >
       {children}
     </button>
