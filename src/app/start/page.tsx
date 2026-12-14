@@ -67,6 +67,9 @@ export default function StartPage() {
               Sign in with my organization
             </a>
             <p className="text-center text-sm text-[var(--muted)]">Organization sign-in adds team leaderboards, projects and your rank.</p>
+            <a href="/api/auth/login?switch=1" className="text-center text-sm font-semibold underline underline-offset-4">
+              Use a different GitHub account (e.g. your work one)
+            </a>
           </div>
         </section>
       </div>

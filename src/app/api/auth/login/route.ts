@@ -44,5 +44,8 @@ export async function GET(request: NextRequest) {
   authorize.searchParams.set("redirect_uri", `${origin}/api/auth/callback`);
   authorize.searchParams.set("scope", SCOPES[mode].join(" "));
   authorize.searchParams.set("state", state);
+  // `?switch=1`: GitHub shows its account picker instead of reusing the browser's current account,
+  // so someone with a personal and a work account can choose.
+  if (request.nextUrl.searchParams.get("switch") === "1") authorize.searchParams.set("prompt", "select_account");
   return NextResponse.redirect(authorize);
 }
