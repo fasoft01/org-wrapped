@@ -198,7 +198,9 @@ export function RefreshMine({ code, label = "Refresh my stats" }: { code: string
  */
 export function JoinCard({ code, viewer, signInHref }: { code: string; viewer: Joined | null; signInHref: string }) {
   const router = useRouter();
-  const [added, setAdded] = useState<Joined | null>(null);
+  const [added, setAdded] = useState<(Joined & { self: boolean }) | null>(null);
+  // Typing a username for yourself, or putting someone else on the board: only "me" marks the row as You.
+  const [who, setWho] = useState<"me" | "other">("me");
   const [error, setError] = useState<string | null>(null);
   const [busy, startBusy] = useTransition();
 
@@ -208,8 +210,9 @@ export function JoinCard({ code, viewer, signInHref }: { code: string; viewer: J
       const result = await postJoin(code, typed);
       if (!result.ok) return setError(result.error);
       if (typed) {
-        rememberMe(code, result.player.login);
-        setAdded(result.player);
+        const self = who === "me";
+        if (self) rememberMe(code, result.player.login);
+        setAdded({ ...result.player, self });
       }
       router.refresh();
     });
@@ -235,24 +238,30 @@ export function JoinCard({ code, viewer, signInHref }: { code: string; viewer: J
             height={56}
             className="size-14 rounded-full bg-white/10 ring-4 ring-sun"
           />
-          <span className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full bg-[#3ddc84] text-sm font-bold text-ink ring-2 ring-ink">
-            ✓
+          <span
+            className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full bg-ink text-sm ring-2 ring-ink"
+            aria-hidden="true"
+          >
+            🎉
           </span>
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="display truncate text-2xl">@{added.login} is in 🎉</p>
+          <p className="display truncate text-2xl">{added.self ? `You're in, @${added.login}` : `@${added.login} is on the board`}</p>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <a href={signInHref} className="font-semibold text-sun underline underline-offset-4">
-              Is this you? Sign in for a ✓
-            </a>
+            {added.self && (
+              <a href={signInHref} className="font-semibold text-sun underline underline-offset-4">
+                Sign in to lock your spot with a ✓
+              </a>
+            )}
             <button
               onClick={() => {
                 setAdded(null);
                 setError(null);
+                setWho("other");
               }}
               className="font-semibold text-paper/60 underline underline-offset-4 hover:text-paper"
             >
-              Add someone else
+              {added.self ? "Add someone else" : "Add another"}
             </button>
           </div>
         </div>
@@ -289,9 +298,43 @@ export function JoinCard({ code, viewer, signInHref }: { code: string; viewer: J
     <section aria-label="Join" className={`${card} flex flex-col gap-5`}>
       <div className="flex flex-col gap-1 text-center">
         <h2 className="display text-3xl">Jump in</h2>
-        <p className="text-sm text-paper/65">Just your GitHub username. No sign-up.</p>
+        <p className="text-sm text-paper/65">Just a GitHub username. No sign-up.</p>
       </div>
-      <UsernameForm onSubmit={(name) => join(name)} />
+      <div
+        role="radiogroup"
+        aria-label="Who are you adding?"
+        className="grid grid-cols-2 gap-1 rounded-full bg-ink p-1 ring-1 ring-white/10"
+      >
+        {(
+          [
+            ["me", "It's me"],
+            ["other", "Someone else"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={who === value}
+            onClick={() => {
+              setWho(value);
+              setError(null);
+            }}
+            className={`h-10 rounded-full text-sm font-bold transition ${who === value ? "bg-paper text-ink" : "text-paper/60 hover:text-paper"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <UsernameForm
+        key={who}
+        onSubmit={(name) => join(name)}
+        action={who === "me" ? "Join →" : "Add →"}
+        placeholder={who === "me" ? "your-username" : "their-username"}
+      />
+      {who === "other" && (
+        <p className="-mt-3 text-center text-xs text-paper/50">They&apos;ll show up on the board. Only they can get a ✓, by signing in.</p>
+      )}
       {error && (
         <p role="alert" className="-mt-2 text-center text-sm font-semibold text-vermilion">
           {error}
@@ -313,6 +356,16 @@ export function JoinCard({ code, viewer, signInHref }: { code: string; viewer: J
       </a>
 
       <ul className="flex flex-col gap-2.5 rounded-2xl bg-ink/60 p-4 text-sm text-paper/70 ring-1 ring-white/5">
+        <li className="flex gap-3">
+          <span aria-hidden="true">🙋</span>
+          <span>
+            <span className="font-semibold text-paper">Someone already added you?</span>{" "}
+            <a href={signInHref} className="font-semibold text-sun underline underline-offset-4">
+              Sign in to claim your spot
+            </a>{" "}
+            and it&apos;s yours, with a ✓.
+          </span>
+        </li>
         <li className="flex gap-3">
           <span aria-hidden="true">🔒</span>
           <span>
@@ -424,7 +477,7 @@ export function AddPlayers({ code, joined }: { code: string; joined: boolean }) 
               key={p.login}
               className="showdown-pop flex items-center gap-2 rounded-full bg-[#3ddc84]/10 py-1 pr-3 pl-1 text-sm ring-1 ring-[#3ddc84]/30"
             >
-              <img src={avatar(p.avatarUrl, 24)} alt="" width={24} height={24} className="size-6 rounded-full" />@{p.login} ✓
+              <img src={avatar(p.avatarUrl, 24)} alt="" width={24} height={24} className="size-6 rounded-full" />@{p.login} added
             </li>
           ))}
         </ul>
@@ -539,4 +592,166 @@ export function TimeLeft({ endsAt }: { endsAt: number }) {
   const h = Math.floor((minutes % 1440) / 60);
   const m = minutes % 60;
   return <span>{d > 0 ? `${d}d ${h}h left` : h > 0 ? `${h}h ${m}m left` : `${m} min left`}</span>;
+}
+
+const EXTEND_OPTIONS = [
+  { by: "30m", label: "+30 min" },
+  { by: "1h", label: "+1 hr" },
+  { by: "3h", label: "+3 hrs" },
+  { by: "24h", label: "+24 hrs" },
+] as const;
+
+/** The creator's "more time" controls, under the countdown. */
+export function ExtendTime({ code, endsAt }: { code: string; endsAt: number }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState("");
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, startBusy] = useTransition();
+
+  const extend = (body: { by: string } | { endsAt: string }, label: string) =>
+    startBusy(async () => {
+      setError(null);
+      const response = await fetch(`/api/showdown/${code}/extend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }).catch(() => null);
+      const result = (await response?.json().catch(() => ({}))) as { endsAt?: number; error?: string } | undefined;
+      if (!response?.ok || !result?.endsAt) return setError(result?.error ?? "Couldn't change the time. Try again.");
+      setDone(label);
+      setOpen(false);
+      setPicking(false);
+      setTimeout(() => setDone(null), 3000);
+      router.refresh();
+    });
+
+  if (!open) {
+    return (
+      <div className="flex flex-col items-center gap-1">
+        <button
+          onClick={() => setOpen(true)}
+          className="flex h-9 items-center gap-1.5 rounded-full bg-white/[0.07] px-4 text-sm font-semibold text-paper/80 ring-1 ring-white/10 transition hover:bg-white/[0.12]"
+        >
+          <span aria-hidden="true">⏱️</span> Need more time? Extend
+        </button>
+        {done && (
+          <p role="status" className="showdown-pop text-sm font-semibold text-[#3ddc84]">
+            Extended {done} ✓ Everyone&apos;s countdown updates.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // The picker's minimum: a minute after the current reveal, in the visitor's local time.
+  const min = new Date(endsAt + 60_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return (
+    <div className="showdown-pop flex w-full max-w-md flex-col items-center gap-3 rounded-2xl bg-ink/70 p-4 ring-1 ring-white/10">
+      <p className="text-sm font-semibold text-paper/80">Push the reveal back by</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {EXTEND_OPTIONS.map((o) => (
+          <button
+            key={o.by}
+            disabled={busy}
+            onClick={() => extend({ by: o.by }, o.label.replace("+", "by "))}
+            className="h-10 rounded-full bg-sun px-4 font-bold text-ink transition hover:brightness-95 active:scale-[0.97] disabled:opacity-60"
+          >
+            {o.label}
+          </button>
+        ))}
+        <button
+          disabled={busy}
+          onClick={() => setPicking((v) => !v)}
+          aria-pressed={picking}
+          className="h-10 rounded-full bg-white/10 px-4 font-bold text-paper ring-1 ring-white/15 transition hover:bg-white/15 disabled:opacity-60"
+        >
+          Pick a time
+        </button>
+      </div>
+      {picking && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (picked) extend({ endsAt: new Date(picked).toISOString() }, "to your new time");
+          }}
+          className="flex w-full flex-col gap-2 sm:flex-row"
+        >
+          <input
+            type="datetime-local"
+            value={picked}
+            min={min}
+            onChange={(e) => setPicked(e.target.value)}
+            aria-label="New reveal time"
+            className="h-11 flex-1 rounded-full bg-white/[0.06] px-4 text-paper [color-scheme:dark] ring-1 ring-white/15 outline-none focus:ring-sun"
+          />
+          <button type="submit" disabled={busy || !picked} className="h-11 rounded-full bg-sun px-5 font-bold text-ink disabled:opacity-50">
+            Set
+          </button>
+        </form>
+      )}
+      {busy && <p className="text-sm text-paper/60">Updating the clock…</p>}
+      {error && (
+        <p role="alert" className="text-center text-sm font-semibold text-vermilion">
+          {error}
+        </p>
+      )}
+      <button onClick={() => setOpen(false)} className="text-xs font-semibold text-paper/50 underline underline-offset-4 hover:text-paper">
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Signed in, and on the board because someone else typed your username: one tap re-reads your
+ * year with your own sign-in and marks the spot as yours (✓), so nobody else can change it.
+ */
+export function ClaimSpot({ code, login }: { code: string; login: string }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, startBusy] = useTransition();
+  const claim = () =>
+    startBusy(async () => {
+      setError(null);
+      const result = await postJoin(code);
+      if (!result.ok) return setError(result.error);
+      router.refresh();
+    });
+  if (busy) {
+    return (
+      <section aria-label="Claiming your spot" className="rounded-[28px] bg-white/[0.04] p-5 ring-1 ring-sun/40">
+        <JoinSteps />
+      </section>
+    );
+  }
+  return (
+    <section
+      aria-label="Claim your spot"
+      className="showdown-pop flex flex-col items-center gap-4 rounded-[28px] bg-sun/10 p-5 text-center ring-2 ring-sun/60 sm:flex-row sm:text-left"
+    >
+      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-sun text-2xl" aria-hidden="true">
+        🙋
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="font-bold">Someone added you, @{login}</p>
+        <p className="text-sm text-paper/70">
+          Claim your spot so it&apos;s locked to you and gets a ✓. Your stats are re-read with your own sign-in.
+        </p>
+        {error && (
+          <p role="alert" className="text-sm font-semibold text-vermilion">
+            {error}
+          </p>
+        )}
+      </div>
+      <button
+        onClick={claim}
+        className="h-12 shrink-0 rounded-full bg-sun px-6 font-bold text-ink transition hover:brightness-95 active:scale-[0.98]"
+      >
+        Claim my spot ✓
+      </button>
+    </section>
+  );
 }

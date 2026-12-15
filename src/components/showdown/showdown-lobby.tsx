@@ -1,7 +1,18 @@
 import { signInPath } from "@/lib/auth/return-to";
-import { isCreator, isPrivate, type Results, type Showdown } from "@/lib/showdown/logic";
+import { isCreator, isPrivate, isVerified, type Results, type Showdown } from "@/lib/showdown/logic";
 import { LiveBoard } from "./showdown-board";
-import { AddPlayers, Countdown, InviteButton, JoinCard, LiveRefresh, LocalTime, PrivateNote, RefreshMine } from "./showdown-live";
+import {
+  AddPlayers,
+  ClaimSpot,
+  Countdown,
+  ExtendTime,
+  InviteButton,
+  JoinCard,
+  LiveRefresh,
+  LocalTime,
+  PrivateNote,
+  RefreshMine,
+} from "./showdown-live";
 
 const MODE_LABEL = { year: "Year so far", sprint: "Sprint ⚡" } as const;
 const MODE_RULES = {
@@ -49,9 +60,12 @@ export function ShowdownLobby({
         <p className="text-sm text-paper/55">
           <LocalTime at={showdown.endsAt} />
         </p>
+        {creator && <ExtendTime code={showdown.code} endsAt={showdown.endsAt} />}
       </section>
 
       {me && <InviteButton text={inviteText(showdown)} label={closed ? "Share to watch" : "Invite devs"} />}
+
+      {me && !isVerified(me) && <ClaimSpot code={showdown.code} login={me.login} />}
 
       {creator ? (
         <AddPlayers code={showdown.code} joined={Boolean(me)} />

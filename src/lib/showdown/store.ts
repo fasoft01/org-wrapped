@@ -22,6 +22,8 @@ export interface ShowdownStore {
   saveResults(code: string, results: Results, ttlSeconds: number): Promise<void>;
   /** True if this caller got the lock (nobody else is doing `purpose` for this showdown). */
   lock(code: string, seconds: number, purpose?: string): Promise<boolean>;
+  /** Saves changed settings of an existing showdown, keeping its players as long as it. */
+  update(showdown: Showdown, ttlSeconds: number): Promise<void>;
   /** Lists a showdown on the showdowns page until `until` (milliseconds). */
   index(code: string, until: number): Promise<void>;
   /** Codes still listed, newest end first; forgets the ones past their `until`. */
@@ -60,6 +62,12 @@ class UpstashStore implements ShowdownStore {
   async create(s: Showdown, ttl: number) {
     const [result] = await this.run<string | null>([["SET", `sd:${s.code}`, JSON.stringify(s), "NX", "EX", ttl]]);
     return result === "OK";
+  }
+  async update(s: Showdown, ttl: number) {
+    await this.run([
+      ["SET", `sd:${s.code}`, JSON.stringify(s), "XX", "EX", ttl],
+      ["EXPIRE", `sd:${s.code}:players`, ttl],
+    ]);
   }
   async get(code: string) {
     const [raw] = await this.run<string | null>([["GET", `sd:${code}`]]);
@@ -156,6 +164,12 @@ class MemoryStore implements ShowdownStore {
     if (this.read(`sd:${s.code}`)) return false;
     this.write(`sd:${s.code}`, s, ttl);
     return true;
+  }
+  async update(s: Showdown, ttl: number) {
+    if (!this.read(`sd:${s.code}`)) return;
+    this.write(`sd:${s.code}`, s, ttl);
+    const players = this.read(`sd:${s.code}:players`);
+    if (players) this.write(`sd:${s.code}:players`, players, ttl);
   }
   async get(code: string) {
     return this.read<Showdown>(`sd:${code}`) ?? null;

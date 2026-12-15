@@ -7,6 +7,7 @@ import {
   newCode,
   ordinal,
   parseCreate,
+  parseExtend,
   pickAwards,
   rankSprint,
   rankYear,
@@ -86,6 +87,23 @@ describe("parseCreate", () => {
   it("refuses a missing name or mode", () => {
     expect(parseCreate({ name: "x", mode: "year", duration: "3h" }, NOW).ok).toBe(false);
     expect(parseCreate({ name: "Fine name", mode: "nope", duration: "3h" }, NOW).ok).toBe(false);
+  });
+});
+
+describe("parseExtend", () => {
+  const running = { startsAt: NOW - 3_600_000, endsAt: NOW + 3_600_000 };
+
+  it("moves the reveal later by a preset or to a picked time", () => {
+    expect(parseExtend(running, { by: "30m" }, NOW)).toEqual({ ok: true, endsAt: running.endsAt + 1_800_000 });
+    expect(parseExtend(running, { by: "24h" }, NOW)).toEqual({ ok: true, endsAt: running.endsAt + 86_400_000 });
+    expect(parseExtend(running, { endsAt: "2026-12-16T09:00:00Z" }, NOW)).toEqual({ ok: true, endsAt: Date.parse("2026-12-16T09:00:00Z") });
+  });
+
+  it("refuses an earlier time, a finished showdown, or more than 30 days in all", () => {
+    expect(parseExtend(running, { endsAt: "2026-12-15T10:30:00Z" }, NOW).ok).toBe(false);
+    expect(parseExtend(running, { by: "1h" }, running.endsAt).ok).toBe(false);
+    expect(parseExtend(running, { endsAt: "2027-01-20T00:00:00Z" }, NOW).ok).toBe(false);
+    expect(parseExtend(running, { by: "2y" }, NOW).ok).toBe(false);
   });
 });
 

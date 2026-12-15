@@ -16,6 +16,7 @@ import {
   MAX_PLAYERS,
   newCode,
   parseCreate,
+  parseExtend,
   sprintScore,
   type CreateInput,
   type GitHubEvent,
@@ -252,4 +253,19 @@ export async function listShowdowns(): Promise<{ live: ShowdownSummary[]; finish
     live: all.filter((s) => s.endsAt > now).sort((a, b) => a.endsAt - b.endsAt),
     finished: all.filter((s) => s.endsAt <= now).sort((a, b) => b.endsAt - a.endsAt),
   };
+}
+
+/** The creator gives a running showdown more time. */
+export async function extendShowdown(session: Session, code: string, input: { by?: unknown; endsAt?: unknown }): Promise<Showdown> {
+  const store = requireStore();
+  const showdown = isCode(code) ? await store.get(code) : null;
+  if (!showdown) throw new ShowdownError(404, "That showdown doesn't exist, or it has expired.");
+  const viewer = await getViewer(session);
+  if (!isCreator(showdown, viewer.login)) throw new ShowdownError(403, `Only @${showdown.createdBy} can change the time.`);
+  const parsed = parseExtend(showdown, input, Date.now());
+  if (!parsed.ok) throw new ShowdownError(400, parsed.error);
+  const updated: Showdown = { ...showdown, endsAt: parsed.endsAt };
+  await store.update(updated, ttlFor(updated));
+  await store.index(updated.code, updated.endsAt + LISTED_AFTER_END);
+  return updated;
 }

@@ -147,6 +147,28 @@ export function parseCreate(
   return { ok: true, name, mode, endsAt, visibility: input.visibility === "private" ? "private" : "public" };
 }
 
+export const EXTENSIONS = { "30m": 30 * MINUTE, "1h": HOUR, "3h": 3 * HOUR, "24h": 24 * HOUR } as const;
+export type ExtensionId = keyof typeof EXTENSIONS;
+
+/**
+ * A new reveal time for a running showdown: later by a preset, or a picked time. It can only move
+ * later, and a showdown runs at most 30 days from its start.
+ */
+export function parseExtend(
+  showdown: Pick<Showdown, "startsAt" | "endsAt">,
+  input: { by?: unknown; endsAt?: unknown },
+  now: number,
+): { ok: true; endsAt: number } | { ok: false; error: string } {
+  if (now >= showdown.endsAt) return { ok: false, error: "This showdown has already ended." };
+  let endsAt: number;
+  if (typeof input.by === "string" && input.by in EXTENSIONS) endsAt = showdown.endsAt + EXTENSIONS[input.by as ExtensionId];
+  else if (typeof input.endsAt === "string" && !Number.isNaN(Date.parse(input.endsAt))) endsAt = Date.parse(input.endsAt);
+  else return { ok: false, error: "Pick how much longer it should run." };
+  if (endsAt <= showdown.endsAt) return { ok: false, error: "The new time has to be later than the current one." };
+  if (endsAt - showdown.startsAt > MAX_LENGTH) return { ok: false, error: "A showdown can run for at most 30 days." };
+  return { ok: true, endsAt };
+}
+
 /** Stats a player's year ranking is decided by, in order. */
 const yearKey = (p: Player) => [p.stats.contributions, p.stats.longestStreak, p.stats.activeDays];
 

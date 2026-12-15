@@ -115,8 +115,15 @@ export function LiveBoard({
             <span className="display text-5xl leading-none">#{me.place}</span>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <p className="truncate font-bold">
-              {ordinal(me.place)} of {ranking.length} · {me.nickname.title}
+            <p className="flex min-w-0 items-center gap-2 font-bold">
+              <span className="truncate">
+                {ordinal(me.place)} of {ranking.length} · {me.nickname.title}
+              </span>
+              {!isVerified(me) && (
+                <span className="shrink-0 rounded-full bg-ink/15 px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">
+                  Not claimed yet
+                </span>
+              )}
             </p>
             <p className="text-sm opacity-80">
               {me.place === 1
