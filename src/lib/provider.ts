@@ -29,13 +29,16 @@ export function signInHint(provider: Provider | undefined, login?: string): stri
 
 /**
  * The provider's words in a sentence written GitHub's way: on GitLab, "pull request" becomes
- * "merge request" and "PR" becomes "MR". GitHub text comes back as it is.
+ * "merge request", "PR" becomes "MR", "private repos" becomes "private projects" and "GitHub"
+ * becomes "GitLab". GitHub text comes back as it is.
  */
 export function providerWords(text: string, provider: Provider | undefined): string {
   if (provider !== "gitlab") return text;
   return text
     .replace(/\b([Pp])ull request/g, (_, p: string) => (p === "P" ? "Merge request" : "merge request"))
-    .replace(/\bPR(s?)\b/g, "MR$1");
+    .replace(/\bPR(s?)\b/g, "MR$1")
+    .replace(/\bprivate repo(s?)\b/g, "private project$1")
+    .replace(/\bGitHub\b/g, "GitLab");
 }
 
 /** What the provider calls an organization. */

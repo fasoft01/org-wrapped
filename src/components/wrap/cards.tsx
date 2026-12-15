@@ -181,7 +181,9 @@ export function buildCards(w: Wrap): CardDef[] {
       render: (active) => (
         <Frame
           kicker="You made"
-          foot={`${fmt(w.restricted)} of them happened in private repos. GitHub counts them, but keeps the details private, so this wrap does too.`}
+          foot={say(
+            `${fmt(w.restricted)} of them happened in private repos. GitHub counts them, but keeps the details private, so this wrap does too.`,
+          )}
         >
           <div className="display text-[30cqw] leading-[0.85]">
             <CountUp value={w.totals.contributions} active={active} />
@@ -189,7 +191,7 @@ export function buildCards(w: Wrap): CardDef[] {
           <div className="display text-[11cqw] text-sun">contributions</div>
           <div className="mt-[6cqw] grid grid-cols-2 gap-[4cqw]">
             <Mini value={<CountUp value={w.calendar.activeDays} active={active} />} label="days you showed up" />
-            <Mini value={<CountUp value={w.restricted} active={active} />} label="in private repos" />
+            <Mini value={<CountUp value={w.restricted} active={active} />} label={say("in private repos")} />
           </div>
         </Frame>
       ),

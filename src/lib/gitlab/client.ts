@@ -54,6 +54,25 @@ export function restUrl(path: string, params: Params = {}): string {
   return url.toString();
 }
 
+/**
+ * A user's public contribution calendar (date → count), as on their profile: the last year, and
+ * with their private contributions counted (no details) if they allow it. A page, not the API,
+ * so no token is sent. Null when GitLab won't show it (a private profile, or an unknown user).
+ */
+export async function contributionCalendar(username: string): Promise<Record<string, number> | null> {
+  const response = await send(`${gitlabBase()}/users/${encodeURIComponent(username)}/calendar.json`, {
+    headers: { Accept: "application/json", "User-Agent": "org-wrapped" },
+    cache: "no-store",
+  });
+  if (!response.ok) return null;
+  const body = (await response.json().catch(() => null)) as unknown;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const days: Record<string, number> = {};
+  for (const [date, count] of Object.entries(body))
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isInteger(count) && (count as number) > 0) days[date] = count as number;
+  return days;
+}
+
 /** One REST call. Null when GitLab says 404: it can't be seen (or doesn't exist) with this token. */
 export async function rest<T>(token: string, path: string, params: Params = {}): Promise<T | null> {
   const response = await send(restUrl(path, params), { headers: headers(token), cache: "no-store" });

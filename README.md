@@ -73,7 +73,7 @@ On gitlab.com (or your own GitLab), go to **User settings → Applications** (or
 - **Confidential:** yes
 - **Scopes:** `read_user` and `read_api` (both read-only)
 
-Set `GITLAB_CLIENT_ID` and `GITLAB_CLIENT_SECRET`, and `GITLAB_URL` for a self-hosted GitLab. The sign-in pages then offer **Continue with GitLab** beside GitHub. GitLab sign-ins get their own wrap and their groups' dashboards and leaderboards (subgroups included; group owners are the "admins"). Username lookups work for GitLab too once `GITLAB_PUBLIC_TOKEN` is set (below). Projects, showdowns and head-to-heads stay GitHub-only for now.
+Set `GITLAB_CLIENT_ID` and `GITLAB_CLIENT_SECRET`, and `GITLAB_URL` for a self-hosted GitLab. The sign-in pages then offer **Continue with GitLab** beside GitHub. GitLab sign-ins get their own wrap and their groups' dashboards and leaderboards (subgroups included; group owners are the "admins"). Username lookups work for GitLab too once `GITLAB_PUBLIC_TOKEN` is set (below). Like GitHub lookups, they count private work without details when the person allows it: on GitLab, by ticking **Include private contributions on my profile** in their profile settings (this covers the last 12 months). Projects, showdowns and head-to-heads stay GitHub-only for now.
 
 ### 2. Configure
 
