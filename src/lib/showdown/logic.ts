@@ -11,6 +11,8 @@
  */
 
 export type ShowdownMode = "year" | "sprint";
+/** Public: anyone with the page can join. Private: anyone can watch, only the creator adds players. */
+export type ShowdownVisibility = "public" | "private";
 
 export interface Showdown {
   code: string;
@@ -24,7 +26,13 @@ export interface Showdown {
   maxPlayers: number;
   /** The year "year" mode ranks. */
   year: number;
+  /** Missing on showdowns made before this existed: those are public. */
+  visibility?: ShowdownVisibility;
 }
+
+export const isPrivate = (s: Pick<Showdown, "visibility">) => s.visibility === "private";
+export const isCreator = (s: Pick<Showdown, "createdBy">, login: string | null | undefined) =>
+  Boolean(login) && s.createdBy.toLowerCase() === login!.toLowerCase();
 
 export interface PlayerStats {
   contributions: number;
@@ -114,13 +122,13 @@ export function isCode(value: string): boolean {
   return CODE.test(value);
 }
 
-export type CreateInput = { name?: unknown; mode?: unknown; duration?: unknown; endsAt?: unknown };
+export type CreateInput = { name?: unknown; mode?: unknown; duration?: unknown; endsAt?: unknown; visibility?: unknown };
 
 /** Checks what someone typed into the form; returns the showdown's settings or what's wrong. */
 export function parseCreate(
   input: CreateInput,
   now: number,
-): { ok: true; name: string; mode: ShowdownMode; endsAt: number } | { ok: false; error: string } {
+): { ok: true; name: string; mode: ShowdownMode; endsAt: number; visibility: ShowdownVisibility } | { ok: false; error: string } {
   const name = typeof input.name === "string" ? input.name.trim().replace(/\s+/g, " ") : "";
   if (name.length < 3 || name.length > 60) return { ok: false, error: "Give it a name of 3 to 60 characters." };
   const mode = input.mode === "sprint" ? "sprint" : input.mode === "year" ? "year" : null;
@@ -136,7 +144,7 @@ export function parseCreate(
   }
   if (endsAt - now < MIN_LENGTH) return { ok: false, error: "The reveal needs to be at least 15 minutes away." };
   if (endsAt - now > MAX_LENGTH) return { ok: false, error: "The reveal can be at most 30 days away." };
-  return { ok: true, name, mode, endsAt };
+  return { ok: true, name, mode, endsAt, visibility: input.visibility === "private" ? "private" : "public" };
 }
 
 /** Stats a player's year ranking is decided by, in order. */

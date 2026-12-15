@@ -51,6 +51,10 @@ describe("parseCreate", () => {
       name: "Harare Flutter Devs",
       mode: "sprint",
       endsAt: NOW + 3 * 3_600_000,
+      visibility: "public",
+    });
+    expect(parseCreate({ name: "Team only", mode: "year", duration: "1h", visibility: "private" }, NOW)).toMatchObject({
+      visibility: "private",
     });
   });
 

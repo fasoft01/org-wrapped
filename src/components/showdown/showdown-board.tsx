@@ -84,7 +84,8 @@ export function LiveBoard({
   }
 
   const rows = all ? ranking.map((player) => ({ kind: "player" as const, player })) : boardRows(ranking, me?.login ?? null);
-  const gap = me ? gapToNextPlace(ranking, me.login) : null;
+  const unscored = ranking.length > 0 && ranking.every((p) => p.score === 0);
+  const gap = me && !unscored ? gapToNextPlace(ranking, me.login) : null;
 
   return (
     <section aria-label="Live leaderboard" className="flex flex-col gap-4">
@@ -99,7 +100,15 @@ export function LiveBoard({
         </span>
       </div>
 
-      {me && (
+      {unscored && (
+        <p className="rounded-2xl bg-white/[0.04] px-4 py-3 text-center text-sm text-paper/70 ring-1 ring-white/10">
+          {mode === "sprint"
+            ? "Nobody's scored yet. The first push takes the lead ⚡"
+            : "No contributions yet this year. Anyone could take it."}
+        </p>
+      )}
+
+      {me && !unscored && (
         <div className="showdown-pop flex items-center gap-4 rounded-[24px] bg-sun p-4 text-ink sm:p-5">
           <div className="flex flex-col items-center">
             <span className="font-mono text-[10px] font-bold tracking-widest uppercase opacity-70">You</span>
@@ -145,6 +154,7 @@ export function LiveBoard({
                 p={row.player}
                 mode={mode}
                 mine={row.player.login === me?.login}
+                unscored={unscored}
                 move={seen.moves[row.player.login] ?? 0}
               />
             ),
@@ -166,6 +176,13 @@ export function LiveBoard({
   );
 }
 
+function sprintDetail(s: { commits: number; pullRequests: number; reviews: number }): string {
+  const parts = [`${s.commits} ${s.commits === 1 ? "commit" : "commits"}`];
+  if (s.pullRequests) parts.push(`${s.pullRequests} PR${s.pullRequests === 1 ? "" : "s"}`);
+  if (s.reviews) parts.push(`${s.reviews} review${s.reviews === 1 ? "" : "s"}`);
+  return parts.join(" · ");
+}
+
 function placesOf(ranking: RankedPlayer[]): Record<string, number> {
   return Object.fromEntries(ranking.map((p) => [p.login, p.place]));
 }
@@ -177,17 +194,20 @@ export function StandingRow({
   mine,
   move = 0,
   delay,
+  unscored = false,
 }: {
   p: RankedPlayer;
   mode: ShowdownMode;
   mine: boolean;
   move?: number;
   delay?: number;
+  /** Nobody has scored yet (a sprint that just started): no places, no medals. */
+  unscored?: boolean;
 }) {
-  const top = p.place <= 3;
+  const top = !unscored && p.place <= 3;
   const tone = mine
     ? "bg-sun/15 ring-2 ring-sun"
-    : p.place === 1
+    : top && p.place === 1
       ? "bg-gradient-to-r from-sun/20 to-white/[0.03] ring-1 ring-sun/40"
       : top
         ? "bg-white/[0.07] ring-1 ring-white/15"
@@ -198,14 +218,20 @@ export function StandingRow({
       style={delay === undefined ? undefined : { animationDelay: `${delay}ms` }}
     >
       <span className="display tabular w-9 shrink-0 text-center text-2xl">
-        {top ? <span aria-label={ordinal(p.place)}>{MEDAL[p.place - 1]}</span> : <span className="text-paper/55">{p.place}</span>}
+        {unscored ? (
+          <span className="text-paper/30">–</span>
+        ) : top ? (
+          <span aria-label={ordinal(p.place)}>{MEDAL[p.place - 1]}</span>
+        ) : (
+          <span className="text-paper/55">{p.place}</span>
+        )}
       </span>
       <img
         src={avatar(p.avatarUrl, 40)}
         alt=""
         width={40}
         height={40}
-        className={`size-10 shrink-0 rounded-full bg-white/10 ${p.place === 1 ? "ring-2 ring-sun" : ""}`}
+        className={`size-10 shrink-0 rounded-full bg-white/10 ${top && p.place === 1 ? "ring-2 ring-sun" : ""}`}
       />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1 font-semibold">
@@ -231,9 +257,7 @@ export function StandingRow({
       <span className="shrink-0 text-right">
         <span className="tabular block font-bold">{scoreText(mode, p)}</span>
         <span className="block text-[11px] text-paper/45">
-          {mode === "sprint" && p.sprint
-            ? `${p.sprint.commits}c · ${p.sprint.pullRequests}pr · ${p.sprint.reviews}r`
-            : `${p.stats.longestStreak}d streak`}
+          {mode === "sprint" && p.sprint ? sprintDetail(p.sprint) : `${p.stats.longestStreak}d streak`}
         </span>
       </span>
     </li>

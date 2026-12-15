@@ -198,7 +198,6 @@ export function RefreshMine({ code, label = "Refresh my stats" }: { code: string
  */
 export function JoinCard({ code, viewer, signInHref }: { code: string; viewer: Joined | null; signInHref: string }) {
   const router = useRouter();
-  const [username, setUsername] = useState("");
   const [added, setAdded] = useState<Joined | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, startBusy] = useTransition();
@@ -212,7 +211,6 @@ export function JoinCard({ code, viewer, signInHref }: { code: string; viewer: J
         rememberMe(code, result.player.login);
         setAdded(result.player);
       }
-      setUsername("");
       router.refresh();
     });
 
@@ -293,42 +291,7 @@ export function JoinCard({ code, viewer, signInHref }: { code: string; viewer: J
         <h2 className="display text-3xl">Jump in</h2>
         <p className="text-sm text-paper/65">Just your GitHub username. No sign-up.</p>
       </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (username.trim()) join(username.trim());
-        }}
-        className="flex flex-col gap-2 sm:flex-row"
-      >
-        <label className="flex h-14 flex-1 items-center rounded-full bg-ink px-5 ring-2 ring-white/15 transition focus-within:ring-sun">
-          <span className="font-mono text-lg text-paper/40" aria-hidden="true">
-            @
-          </span>
-          <span className="sr-only">Your GitHub username</span>
-          <input
-            value={username}
-            onChange={(e) => {
-              setUsername(e.target.value);
-              setError(null);
-            }}
-            placeholder="your-username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="username"
-            spellCheck={false}
-            maxLength={40}
-            enterKeyHint="go"
-            className="h-full w-full min-w-0 bg-transparent pl-1 text-lg text-paper outline-none placeholder:text-paper/30"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={!username.trim()}
-          className="h-14 shrink-0 rounded-full bg-vermilion px-8 text-lg font-bold text-white transition hover:brightness-110 active:scale-[0.98] disabled:bg-white/10 disabled:text-paper/40"
-        >
-          Join →
-        </button>
-      </form>
+      <UsernameForm onSubmit={(name) => join(name)} />
       {error && (
         <p role="alert" className="-mt-2 text-center text-sm font-semibold text-vermilion">
           {error}
@@ -372,6 +335,120 @@ export function JoinCard({ code, viewer, signInHref }: { code: string; viewer: J
           </span>
         </li>
       </ul>
+    </section>
+  );
+}
+
+/** "@ your-username [Join →]": the one input for typing a GitHub username. */
+function UsernameForm({
+  onSubmit,
+  action = "Join →",
+  placeholder = "your-username",
+}: {
+  onSubmit: (name: string) => void;
+  action?: string;
+  placeholder?: string;
+}) {
+  const [username, setUsername] = useState("");
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!username.trim()) return;
+        onSubmit(username.trim());
+        setUsername("");
+      }}
+      className="flex flex-col gap-2 sm:flex-row"
+    >
+      <label className="flex h-14 flex-1 items-center rounded-full bg-ink px-5 ring-2 ring-white/15 transition focus-within:ring-sun">
+        <span className="font-mono text-lg text-paper/40" aria-hidden="true">
+          @
+        </span>
+        <span className="sr-only">Your GitHub username</span>
+        <input
+          value={username}
+          onChange={(e) => {
+            setUsername(e.target.value);
+          }}
+          placeholder={placeholder}
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoComplete="username"
+          spellCheck={false}
+          maxLength={40}
+          enterKeyHint="go"
+          className="h-full w-full min-w-0 bg-transparent pl-1 text-lg text-paper outline-none placeholder:text-paper/30"
+        />
+      </label>
+      <button
+        type="submit"
+        disabled={!username.trim()}
+        className="h-14 shrink-0 rounded-full bg-vermilion px-8 text-lg font-bold text-white transition hover:brightness-110 active:scale-[0.98] disabled:bg-white/10 disabled:text-paper/40"
+      >
+        {action}
+      </button>
+    </form>
+  );
+}
+
+/** The creator's tool for a private showdown (or any of theirs): add players by username. */
+export function AddPlayers({ code, joined }: { code: string; joined: boolean }) {
+  const router = useRouter();
+  const [added, setAdded] = useState<Joined[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, startBusy] = useTransition();
+  const run = (username?: string) =>
+    startBusy(async () => {
+      setError(null);
+      const result = await postJoin(code, username);
+      if (!result.ok) return setError(result.error);
+      if (username) setAdded((list) => [result.player, ...list.filter((p) => p.login !== result.player.login)]);
+      router.refresh();
+    });
+  return (
+    <section aria-label="Add players" className="flex flex-col gap-4 rounded-[28px] bg-white/[0.04] p-5 ring-1 ring-white/10 sm:p-7">
+      <div className="flex flex-col gap-1 text-center">
+        <h2 className="display text-3xl">Add players</h2>
+        <p className="text-sm text-paper/65">You started this one. Type your devs&apos; GitHub usernames to put them on the board.</p>
+      </div>
+      {busy ? <JoinSteps /> : <UsernameForm onSubmit={(name) => run(name)} action="Add →" placeholder="their-username" />}
+      {error && (
+        <p role="alert" className="-mt-1 text-center text-sm font-semibold text-vermilion">
+          {error}
+        </p>
+      )}
+      {added.length > 0 && (
+        <ul className="flex flex-wrap justify-center gap-2">
+          {added.map((p) => (
+            <li
+              key={p.login}
+              className="showdown-pop flex items-center gap-2 rounded-full bg-[#3ddc84]/10 py-1 pr-3 pl-1 text-sm ring-1 ring-[#3ddc84]/30"
+            >
+              <img src={avatar(p.avatarUrl, 24)} alt="" width={24} height={24} className="size-6 rounded-full" />@{p.login} ✓
+            </li>
+          ))}
+        </ul>
+      )}
+      {!joined && !busy && (
+        <button onClick={() => run()} className="text-sm font-semibold text-sun underline underline-offset-4">
+          Put yourself on the board too
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** A private showdown, seen by someone who isn't its creator. */
+export function PrivateNote({ creator }: { creator: string }) {
+  return (
+    <section className="flex items-center gap-4 rounded-[28px] bg-white/[0.04] p-5 ring-1 ring-white/10">
+      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/[0.07] text-2xl" aria-hidden="true">
+        🔒
+      </span>
+      <div className="flex flex-col gap-0.5">
+        <p className="font-bold">Private showdown</p>
+        <p className="text-sm text-paper/65">Only @{creator} adds players here. Watch it live, or start your own and bring your crew.</p>
+      </div>
     </section>
   );
 }
@@ -443,4 +520,23 @@ export function InviteButton({ text, label = "Invite devs" }: { text: string; la
       )}
     </div>
   );
+}
+
+/** "2h 14m left" for a list, ticking once a minute. */
+export function TimeLeft({ endsAt }: { endsAt: number }) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  if (now === null) return <span>&nbsp;</span>;
+  const left = endsAt - now;
+  if (left <= 0) return <span>Results are in</span>;
+  const minutes = Math.ceil(left / 60_000);
+  const d = Math.floor(minutes / 1440);
+  const h = Math.floor((minutes % 1440) / 60);
+  const m = minutes % 60;
+  return <span>{d > 0 ? `${d}d ${h}h left` : h > 0 ? `${h}h ${m}m left` : `${m} min left`}</span>;
 }

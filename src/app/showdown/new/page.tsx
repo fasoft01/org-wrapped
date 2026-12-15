@@ -15,8 +15,8 @@ export default function NewShowdownPage({ searchParams }: PageProps<"/showdown/n
   return (
     <main className="min-h-dvh bg-ink text-paper">
       <div className="mx-auto flex max-w-2xl flex-col gap-10 px-5 py-14 sm:py-20">
-        <Link href="/" className="font-mono text-sm text-paper/60 hover:text-paper">
-          ← Org Wrapped
+        <Link href="/showdown" className="font-mono text-sm text-paper/60 hover:text-paper">
+          ← All showdowns
         </Link>
         <header className="flex flex-col gap-4">
           <p className="font-mono text-sm text-sun">$ git showdown --start</p>
@@ -36,7 +36,7 @@ export default function NewShowdownPage({ searchParams }: PageProps<"/showdown/n
 
 async function Start({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
-  const { name, mode } = await searchParams;
+  const { name, mode, visibility } = await searchParams;
   if (!showdownStore()) return <p className="text-paper/75">Showdowns aren&apos;t switched on here yet.</p>;
   const session = await getSession();
   if (!session) {
@@ -53,6 +53,10 @@ async function Start({ searchParams }: { searchParams: Promise<Record<string, st
     );
   }
   return (
-    <ShowdownForm initialName={typeof name === "string" ? name.slice(0, 60) : ""} initialMode={mode === "sprint" ? "sprint" : "year"} />
+    <ShowdownForm
+      initialName={typeof name === "string" ? name.slice(0, 60) : ""}
+      initialMode={mode === "sprint" ? "sprint" : "year"}
+      initialVisibility={visibility === "private" ? "private" : "public"}
+    />
   );
 }

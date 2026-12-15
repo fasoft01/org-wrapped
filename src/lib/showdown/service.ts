@@ -9,6 +9,8 @@ import {
   computeResults,
   CREATES_PER_DAY,
   isCode,
+  isCreator,
+  isPrivate,
   isVerified,
   KEEP_AFTER_END,
   MAX_PLAYERS,
@@ -40,6 +42,9 @@ function requireStore(): ShowdownStore {
   return store;
 }
 
+/** How long a finished showdown stays on the showdowns page. */
+const LISTED_AFTER_END = 7 * 24 * 3600_000;
+
 const ttlFor = (showdown: Pick<Showdown, "endsAt">) => Math.ceil((showdown.endsAt + KEEP_AFTER_END - Date.now()) / 1000);
 
 export async function createShowdown(session: Session, input: CreateInput): Promise<Showdown> {
@@ -65,8 +70,12 @@ export async function createShowdown(session: Session, input: CreateInput): Prom
       endsAt: parsed.endsAt,
       maxPlayers: MAX_PLAYERS,
       year: new Date(now).getUTCFullYear(),
+      visibility: parsed.visibility,
     };
-    if (await store.create(showdown, ttlFor(showdown))) return showdown;
+    if (await store.create(showdown, ttlFor(showdown))) {
+      await store.index(showdown.code, showdown.endsAt + LISTED_AFTER_END);
+      return showdown;
+    }
   }
   throw new ShowdownError(500, "Couldn't make a code for the showdown. Try again.");
 }
@@ -79,7 +88,8 @@ export async function loadShowdown(code: string): Promise<{ showdown: Showdown; 
   return { showdown, players: await store.players(code), store };
 }
 
-export type JoinAs = { session: Session } | { username: string; visitor: string };
+/** Signed in as yourself, or a typed username (by a visitor, or by the creator adding someone). */
+export type JoinAs = { session: Session } | { username: string; visitor: string; addedBy?: string };
 
 /**
  * Joins (or refreshes) a player, with a snapshot of their year taken now.
@@ -97,6 +107,12 @@ export async function joinShowdown(code: string, as: JoinAs): Promise<Player> {
   if (!isValidLogin(login)) throw new ShowdownError(400, "That doesn't look like a GitHub username.");
   const players = await store.players(code);
   const existing = players.find((p) => p.login.toLowerCase() === login.toLowerCase());
+  if (isPrivate(showdown)) {
+    const actor = "session" in as ? login : (as.addedBy ?? null);
+    const allowed = isCreator(showdown, actor) || ("session" in as && existing);
+    if (!allowed)
+      throw new ShowdownError(403, `This showdown is private: only @${showdown.createdBy} adds players. You can still watch it live.`);
+  }
   if (!existing && players.length >= showdown.maxPlayers)
     throw new ShowdownError(409, `This showdown is full (${showdown.maxPlayers} players).`);
 
@@ -105,7 +121,8 @@ export async function joinShowdown(code: string, as: JoinAs): Promise<Player> {
     wrap = (await getWrap(as.session, null, login, showdown.year)).wrap;
   } else {
     if (existing && isVerified(existing)) throw new ShowdownError(409, `@${existing.login} is already in, signed in with GitHub ✓.`);
-    if (!existing && (await store.bump(`sd:${code}:typed:${as.visitor}`, ttlFor(showdown))) > USERNAME_JOINS_PER_VISITOR) {
+    const byCreator = isCreator(showdown, as.addedBy);
+    if (!existing && !byCreator && (await store.bump(`sd:${code}:typed:${as.visitor}`, ttlFor(showdown))) > USERNAME_JOINS_PER_VISITOR) {
       throw new ShowdownError(429, `You've added ${USERNAME_JOINS_PER_VISITOR} usernames here. Ask the rest to join themselves.`);
     }
     wrap = await getPublicWrap(login, showdown.year, as.visitor);
@@ -203,4 +220,36 @@ async function sprintFor(login: string, showdown: Showdown): Promise<SprintScore
     if (batch.length < 100 || batch.some((e) => Date.parse(e.created_at) < showdown.startsAt)) break;
   }
   return sprintScore(events, showdown.startsAt, showdown.endsAt);
+}
+
+export interface ShowdownSummary {
+  code: string;
+  name: string;
+  mode: Showdown["mode"];
+  visibility: "public" | "private";
+  createdBy: string;
+  endsAt: number;
+  players: number;
+  maxPlayers: number;
+}
+
+/** What the showdowns page lists: running ones (ending soonest first), then the recently finished. */
+export async function listShowdowns(): Promise<{ live: ShowdownSummary[]; finished: ShowdownSummary[] } | null> {
+  const store = showdownStore();
+  if (!store) return null;
+  const now = Date.now();
+  const all = (await store.summaries(await store.listed(100))).map(({ showdown: s, players }): ShowdownSummary => ({
+    code: s.code,
+    name: s.name,
+    mode: s.mode,
+    visibility: isPrivate(s) ? "private" : "public",
+    createdBy: s.createdBy,
+    endsAt: s.endsAt,
+    players,
+    maxPlayers: s.maxPlayers,
+  }));
+  return {
+    live: all.filter((s) => s.endsAt > now).sort((a, b) => a.endsAt - b.endsAt),
+    finished: all.filter((s) => s.endsAt <= now).sort((a, b) => b.endsAt - a.endsAt),
+  };
 }

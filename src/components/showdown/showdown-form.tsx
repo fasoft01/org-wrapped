@@ -14,10 +14,19 @@ const DURATIONS = [
 ] as const;
 
 /** Starting a showdown: a name, what counts, and when the results come out. */
-export function ShowdownForm({ initialName = "", initialMode = "year" }: { initialName?: string; initialMode?: "year" | "sprint" }) {
+export function ShowdownForm({
+  initialName = "",
+  initialMode = "year",
+  initialVisibility = "public",
+}: {
+  initialName?: string;
+  initialMode?: "year" | "sprint";
+  initialVisibility?: "public" | "private";
+}) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [mode, setMode] = useState<"year" | "sprint">(initialMode);
+  const [visibility, setVisibility] = useState<"public" | "private">(initialVisibility);
   const [duration, setDuration] = useState<(typeof DURATIONS)[number]["id"]>("3h");
   const [endsAt, setEndsAt] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +42,7 @@ export function ShowdownForm({ initialName = "", initialMode = "year" }: { initi
         body: JSON.stringify({
           name,
           mode,
+          visibility,
           duration,
           endsAt: duration === "custom" && endsAt ? new Date(endsAt).toISOString() : undefined,
         }),
@@ -71,6 +81,30 @@ export function ShowdownForm({ initialName = "", initialMode = "year" }: { initi
             <span className="mt-1 block text-sm opacity-75">
               Only what people ship from now until the reveal. Public pushes, PRs and reviews.
             </span>
+          </button>
+        </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 font-mono text-sm text-paper/70">Who can join</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setVisibility("public")}
+            className={choice(visibility === "public")}
+            aria-pressed={visibility === "public"}
+          >
+            <span className="display block text-2xl">Public 🌍</span>
+            <span className="mt-1 block text-sm opacity-75">Anyone with the link can jump in.</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVisibility("private")}
+            className={choice(visibility === "private")}
+            aria-pressed={visibility === "private"}
+          >
+            <span className="display block text-2xl">Private 🔒</span>
+            <span className="mt-1 block text-sm opacity-75">Only you add players. Everyone can still watch it live.</span>
           </button>
         </div>
       </fieldset>

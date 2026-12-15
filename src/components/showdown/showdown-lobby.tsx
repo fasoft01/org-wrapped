@@ -1,7 +1,7 @@
 import { signInPath } from "@/lib/auth/return-to";
-import type { Results, Showdown } from "@/lib/showdown/logic";
+import { isCreator, isPrivate, type Results, type Showdown } from "@/lib/showdown/logic";
 import { LiveBoard } from "./showdown-board";
-import { Countdown, InviteButton, JoinCard, LiveRefresh, LocalTime, RefreshMine } from "./showdown-live";
+import { AddPlayers, Countdown, InviteButton, JoinCard, LiveRefresh, LocalTime, PrivateNote, RefreshMine } from "./showdown-live";
 
 const MODE_LABEL = { year: "Year so far", sprint: "Sprint ⚡" } as const;
 const MODE_RULES = {
@@ -24,6 +24,8 @@ export function ShowdownLobby({
   const me = viewer ? ranking.find((p) => p.login.toLowerCase() === viewer.login.toLowerCase()) : undefined;
   const full = !me && ranking.length >= showdown.maxPlayers;
   const signInHref = signInPath(`/s/${showdown.code}`, "personal");
+  const creator = isCreator(showdown, viewer?.login);
+  const closed = isPrivate(showdown) && !creator;
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-7 px-4 py-10 sm:px-5 sm:py-14">
@@ -32,6 +34,7 @@ export function ShowdownLobby({
         <p className="flex flex-wrap items-center justify-center gap-2 font-mono text-xs text-paper/70">
           <span className="rounded-full bg-sun px-3 py-1 font-bold text-ink">{showdown.code}</span>
           <span className="rounded-full bg-white/[0.06] px-3 py-1 ring-1 ring-white/10">{MODE_LABEL[showdown.mode]}</span>
+          {isPrivate(showdown) && <span className="rounded-full bg-white/[0.06] px-3 py-1 ring-1 ring-white/10">🔒 Private</span>}
           <span className="rounded-full bg-white/[0.06] px-3 py-1 ring-1 ring-white/10">by @{showdown.createdBy}</span>
         </p>
         <h1 className="display text-[clamp(40px,9vw,72px)] leading-[0.95] text-balance">{showdown.name}</h1>
@@ -48,9 +51,13 @@ export function ShowdownLobby({
         </p>
       </section>
 
-      {me && <InviteButton text={`Join my GitHub showdown "${showdown.name}" and see where you rank 👀`} />}
+      {me && <InviteButton text={inviteText(showdown)} label={closed ? "Share to watch" : "Invite devs"} />}
 
-      {me ? null : full ? (
+      {creator ? (
+        <AddPlayers code={showdown.code} joined={Boolean(me)} />
+      ) : me ? null : closed ? (
+        <PrivateNote creator={showdown.createdBy} />
+      ) : full ? (
         <p className="rounded-[28px] bg-white/[0.04] p-6 text-center font-semibold text-vermilion ring-1 ring-white/10">
           This showdown is full ({showdown.maxPlayers} players). Start your own instead.
         </p>
@@ -75,7 +82,7 @@ export function ShowdownLobby({
 
       {!me && (
         <div className="flex flex-col items-center gap-2 text-center">
-          <InviteButton text={`Join my GitHub showdown "${showdown.name}" and see where you rank 👀`} />
+          <InviteButton text={inviteText(showdown)} label={closed ? "Share to watch" : "Invite devs"} />
           <p className="text-xs text-paper/50">The more devs, the better the reveal.</p>
         </div>
       )}
@@ -92,4 +99,10 @@ export function VerifiedMark() {
       ✓<span className="sr-only"> signed in with GitHub</span>
     </span>
   );
+}
+
+function inviteText(showdown: Showdown) {
+  return isPrivate(showdown)
+    ? `Watch "${showdown.name}" live: who's top of the GitHub leaderboard? 👀`
+    : `Join my GitHub showdown "${showdown.name}" and see where you rank 👀`;
 }

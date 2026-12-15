@@ -22,6 +22,12 @@ export interface ShowdownStore {
   saveResults(code: string, results: Results, ttlSeconds: number): Promise<void>;
   /** True if this caller got the lock (nobody else is doing `purpose` for this showdown). */
   lock(code: string, seconds: number, purpose?: string): Promise<boolean>;
+  /** Lists a showdown on the showdowns page until `until` (milliseconds). */
+  index(code: string, until: number): Promise<void>;
+  /** Codes still listed, newest end first; forgets the ones past their `until`. */
+  listed(limit: number): Promise<string[]>;
+  /** Many showdowns with their player counts, in one round trip. */
+  summaries(codes: string[]): Promise<{ showdown: Showdown; players: number }[]>;
   /** A short-lived value kept as JSON: sd:<code>:<name>. */
   getJSON<T>(code: string, name: string): Promise<T | null>;
   setJSON(code: string, name: string, value: unknown, ttlSeconds: number): Promise<void>;
@@ -85,6 +91,34 @@ class UpstashStore implements ShowdownStore {
     const [result] = await this.run<string | null>([["SET", `sd:${code}:${purpose}`, "1", "NX", "EX", seconds]]);
     return result === "OK";
   }
+  async index(code: string, until: number) {
+    await this.run([["ZADD", "sd:index", until, code]]);
+  }
+  async listed(limit: number) {
+    const [, codes] = await this.run<string[] | number>([
+      ["ZREMRANGEBYSCORE", "sd:index", "-inf", Date.now()],
+      ["ZRANGE", "sd:index", "+inf", "-inf", "BYSCORE", "REV", "LIMIT", 0, limit],
+    ]);
+    return (codes as string[]) ?? [];
+  }
+  async summaries(codes: string[]) {
+    if (codes.length === 0) return [];
+    const results = await this.run<string | number | null>(
+      codes.flatMap(
+        (c) =>
+          [
+            ["GET", `sd:${c}`],
+            ["HLEN", `sd:${c}:players`],
+          ] as Command[],
+      ),
+    );
+    const out: { showdown: Showdown; players: number }[] = [];
+    for (let i = 0; i < codes.length; i++) {
+      const raw = results[i * 2];
+      if (typeof raw === "string") out.push({ showdown: JSON.parse(raw) as Showdown, players: Number(results[i * 2 + 1] ?? 0) });
+    }
+    return out;
+  }
   async getJSON<T>(code: string, name: string) {
     const [raw] = await this.run<string | null>([["GET", `sd:${code}:${name}`]]);
     return raw ? (JSON.parse(raw) as T) : null;
@@ -147,6 +181,26 @@ class MemoryStore implements ShowdownStore {
     if (this.read(`sd:${code}:${purpose}`)) return false;
     this.write(`sd:${code}:${purpose}`, true, seconds);
     return true;
+  }
+  private listing = new Map<string, number>();
+  async index(code: string, until: number) {
+    this.listing.set(code, until);
+  }
+  async listed(limit: number) {
+    const now = Date.now();
+    for (const [code, until] of this.listing) if (until <= now) this.listing.delete(code);
+    return [...this.listing.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([code]) => code);
+  }
+  async summaries(codes: string[]) {
+    const out: { showdown: Showdown; players: number }[] = [];
+    for (const code of codes) {
+      const showdown = await this.get(code);
+      if (showdown) out.push({ showdown, players: await this.playerCount(code) });
+    }
+    return out;
   }
   async getJSON<T>(code: string, name: string) {
     return this.read<T>(`sd:${code}:${name}`) ?? null;

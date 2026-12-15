@@ -104,7 +104,7 @@ export function ShowdownResults({ showdown, results, viewer }: { showdown: Showd
               Save the podium card
             </a>
             <Link
-              href={`/showdown/new?name=${encodeURIComponent(rematchName(showdown.name))}&mode=${showdown.mode}`}
+              href={`/showdown/new?name=${encodeURIComponent(rematchName(showdown.name))}&mode=${showdown.mode}${showdown.visibility === "private" ? "&visibility=private" : ""}`}
               className="inline-flex h-12 items-center rounded-full bg-vermilion px-6 font-bold text-white"
             >
               Rematch →

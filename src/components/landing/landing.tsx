@@ -83,7 +83,7 @@ function Nav() {
             <span className="size-1.5 rounded-full bg-[#3ddc84]" aria-hidden="true" />
             Live
           </Link>
-          <Link href="/showdown/new" className="hover:text-[var(--fg)]">
+          <Link href="/showdown" className="hover:text-[var(--fg)]">
             Showdown
           </Link>
           <a href="#features" className="hover:text-[var(--fg)]">
