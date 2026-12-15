@@ -1,13 +1,15 @@
 import "server-only";
 import type { Session } from "../auth/session";
 import { getConfig } from "../config";
-import { getViewer, getWrap } from "../data";
+import { getPublicWrap, getViewer, getWrap } from "../data";
+import { isValidLogin } from "../github/validate";
 import { mapLimit } from "../github/client";
 import type { Wrap } from "../wrap/types";
 import {
   computeResults,
   CREATES_PER_DAY,
   isCode,
+  isVerified,
   KEEP_AFTER_END,
   MAX_PLAYERS,
   newCode,
@@ -19,6 +21,7 @@ import {
   type Results,
   type Showdown,
   type SprintScore,
+  USERNAME_JOINS_PER_VISITOR,
 } from "./logic";
 import { showdownStore, type ShowdownStore } from "./store";
 
@@ -76,37 +79,49 @@ export async function loadShowdown(code: string): Promise<{ showdown: Showdown; 
   return { showdown, players: await store.players(code), store };
 }
 
+export type JoinAs = { session: Session } | { username: string; visitor: string };
+
 /**
- * Joins (or refreshes) the signed-in person, with a snapshot of their year taken now with their
- * own sign-in: it uses their GitHub allowance, not the site's, and sees what they can see.
+ * Joins (or refreshes) a player, with a snapshot of their year taken now.
+ *  - Signed in: read with their own sign-in (their GitHub allowance, what they can see), marked ✓.
+ *  - By username: the public lookup, open to anyone with the link. It can't replace a ✓ player,
+ *    and one visitor can only type a handful of usernames into a showdown.
  */
-export async function joinShowdown(session: Session, code: string): Promise<Player> {
+export async function joinShowdown(code: string, as: JoinAs): Promise<Player> {
   const store = requireStore();
   const showdown = isCode(code) ? await store.get(code) : null;
   if (!showdown) throw new ShowdownError(404, "That showdown doesn't exist, or it has expired.");
   if (Date.now() >= showdown.endsAt) throw new ShowdownError(409, "This showdown has ended.");
 
-  const viewer = await getViewer(session);
+  const login = "session" in as ? (await getViewer(as.session)).login : as.username.trim().replace(/^@/, "");
+  if (!isValidLogin(login)) throw new ShowdownError(400, "That doesn't look like a GitHub username.");
   const players = await store.players(code);
-  const already = players.some((p) => p.login.toLowerCase() === viewer.login.toLowerCase());
-  if (!already && players.length >= showdown.maxPlayers)
+  const existing = players.find((p) => p.login.toLowerCase() === login.toLowerCase());
+  if (!existing && players.length >= showdown.maxPlayers)
     throw new ShowdownError(409, `This showdown is full (${showdown.maxPlayers} players).`);
 
-  const { wrap } = await getWrap(session, null, viewer.login, showdown.year);
-  const player = toPlayer(
-    wrap,
-    already ? (players.find((p) => p.login.toLowerCase() === viewer.login.toLowerCase())?.joinedAt ?? Date.now()) : Date.now(),
-  );
+  let wrap: Wrap;
+  if ("session" in as) {
+    wrap = (await getWrap(as.session, null, login, showdown.year)).wrap;
+  } else {
+    if (existing && isVerified(existing)) throw new ShowdownError(409, `@${existing.login} is already in, signed in with GitHub ✓.`);
+    if (!existing && (await store.bump(`sd:${code}:typed:${as.visitor}`, ttlFor(showdown))) > USERNAME_JOINS_PER_VISITOR) {
+      throw new ShowdownError(429, `You've added ${USERNAME_JOINS_PER_VISITOR} usernames here. Ask the rest to join themselves.`);
+    }
+    wrap = await getPublicWrap(login, showdown.year, as.visitor);
+  }
+  const player = toPlayer(wrap, existing?.joinedAt ?? Date.now(), "session" in as);
   await store.savePlayer(code, player, ttlFor(showdown));
   return player;
 }
 
-function toPlayer(wrap: Wrap, joinedAt: number): Player {
+function toPlayer(wrap: Wrap, joinedAt: number, verified: boolean): Player {
   return {
     login: wrap.user.login,
     name: wrap.user.name,
     avatarUrl: wrap.user.avatarUrl,
     joinedAt,
+    verified,
     nickname: { title: wrap.nickname.title, blurb: wrap.nickname.blurb },
     stats: {
       contributions: wrap.totals.contributions,

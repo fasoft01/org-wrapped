@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 const DURATIONS = [
+  { id: "30m", label: "30 minutes" },
+  { id: "1h", label: "1 hour" },
+  { id: "2h", label: "2 hours" },
   { id: "3h", label: "3 hours" },
   { id: "24h", label: "24 hours" },
   { id: "7d", label: "7 days" },

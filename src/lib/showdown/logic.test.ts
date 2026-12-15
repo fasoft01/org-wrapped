@@ -62,6 +62,21 @@ describe("parseCreate", () => {
     expect(parseCreate({ name: "Far", mode: "year", duration: "custom", endsAt: "2027-03-01T00:00:00Z" }, NOW).ok).toBe(false);
   });
 
+  it("offers 30 minutes to 7 days", () => {
+    for (const [duration, hours] of [
+      ["30m", 0.5],
+      ["1h", 1],
+      ["2h", 2],
+      ["24h", 24],
+      ["7d", 168],
+    ] as const) {
+      expect(parseCreate({ name: "Quick one", mode: "sprint", duration }, NOW)).toMatchObject({
+        ok: true,
+        endsAt: NOW + hours * 3_600_000,
+      });
+    }
+  });
+
   it("refuses a missing name or mode", () => {
     expect(parseCreate({ name: "x", mode: "year", duration: "3h" }, NOW).ok).toBe(false);
     expect(parseCreate({ name: "Fine name", mode: "nope", duration: "3h" }, NOW).ok).toBe(false);

@@ -45,7 +45,14 @@ export interface Player {
   joinedAt: number;
   nickname: { title: string; blurb: string };
   stats: PlayerStats;
+  /**
+   * Joined by signing in with this GitHub account (✓), rather than by someone typing the username.
+   * Players from before this existed all signed in, so a missing value counts as verified.
+   */
+  verified?: boolean;
 }
+
+export const isVerified = (p: Player) => p.verified !== false;
 
 export interface SprintScore {
   commits: number;
@@ -77,9 +84,18 @@ export interface Results {
 
 export const MAX_PLAYERS = 50;
 export const CREATES_PER_DAY = 3;
+/** Usernames one visitor may type into one showdown, so nobody fills it with strangers. */
+export const USERNAME_JOINS_PER_VISITOR = 5;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-export const DURATIONS = { "3h": 3 * HOUR, "24h": 24 * HOUR, "7d": 7 * 24 * HOUR } as const;
+export const DURATIONS = {
+  "30m": 30 * MINUTE,
+  "1h": HOUR,
+  "2h": 2 * HOUR,
+  "3h": 3 * HOUR,
+  "24h": 24 * HOUR,
+  "7d": 7 * 24 * HOUR,
+} as const;
 export type DurationId = keyof typeof DURATIONS | "custom";
 const MIN_LENGTH = 15 * MINUTE;
 const MAX_LENGTH = 30 * 24 * HOUR;

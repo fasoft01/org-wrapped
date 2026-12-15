@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- GitHub avatars, already sized by GitHub. */
 import Link from "next/link";
-import { ordinal, type RankedPlayer, type Results, type Showdown } from "@/lib/showdown/logic";
+import { isVerified, ordinal, type RankedPlayer, type Results, type Showdown } from "@/lib/showdown/logic";
+import { VerifiedMark } from "./showdown-lobby";
 import { InviteButton } from "./showdown-live";
 
 const avatar = (p: RankedPlayer, size: number) => `${p.avatarUrl}${p.avatarUrl.includes("?") ? "&" : "?"}s=${size * 2}`;
@@ -79,7 +80,9 @@ export function ShowdownResults({ showdown, results, viewer }: { showdown: Showd
                   <span className="display w-10 text-right text-2xl text-paper/60">{p.place}</span>
                   <img src={avatar(p, 40)} alt="" width={40} height={40} className="rounded-full bg-white/10" />
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-semibold">@{p.login}</span>
+                    <span className="truncate font-semibold">
+                      @{p.login} {isVerified(p) && <VerifiedMark />}
+                    </span>
                     <span className="truncate text-sm text-sun">{p.nickname.title}</span>
                   </span>
                   <span className="text-right">
@@ -153,7 +156,9 @@ function PodiumStep({ player, showdown, delay }: { player: RankedPlayer; showdow
         height={size}
         className={`rounded-full bg-white/10 ring-4 ${first ? "ring-sun" : "ring-white/20"}`}
       />
-      <span className="w-full truncate font-bold">@{player.login}</span>
+      <span className="w-full truncate font-bold">
+        @{player.login} {isVerified(player) && <VerifiedMark />}
+      </span>
       <span className="w-full text-sm leading-tight text-sun">{player.nickname.title}</span>
       <span className="tabular text-xs text-paper/60">{scoreLabel(showdown, player)}</span>
       <div

@@ -76,23 +76,137 @@ export function RefreshSoon({ seconds = 4 }: { seconds?: number }) {
   return null;
 }
 
-/** Copies an invite (or result) with the link, or opens the phone's share sheet. */
+/**
+ * Shares an invite (or the result) with the link. Phones get the share sheet (WhatsApp and so on);
+ * computers copy it, because the desktop share panel often opens nothing. If both fail, the link
+ * is shown to copy by hand.
+ */
 export function InviteButton({ text, label = "Invite devs" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
+  const [state, setState] = useState<"idle" | "copied" | "manual">("idle");
+  const [link, setLink] = useState("");
   const share = async () => {
-    const url = window.location.href.split("?")[0];
+    const url = window.location.href.split(/[?#]/)[0];
+    setLink(url);
+    const phone = window.matchMedia("(pointer: coarse)").matches;
+    if (phone && navigator.share) {
+      try {
+        await navigator.share({ text, url });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return; // closed the sheet
+      }
+    }
     try {
-      if (navigator.share) return void (await navigator.share({ text, url }));
       await navigator.clipboard.writeText(`${text} ${url}`);
-      setDone(true);
-      setTimeout(() => setDone(false), 2000);
+      setState("copied");
+      setTimeout(() => setState("idle"), 2500);
     } catch {
-      /* closed the share sheet */
+      setState("manual");
     }
   };
   return (
-    <button onClick={share} className="h-12 rounded-full bg-paper px-6 font-bold text-ink transition hover:-translate-y-0.5">
-      {done ? "Link copied" : label}
-    </button>
+    <div className="flex flex-col items-center gap-2">
+      <button onClick={share} className="h-12 rounded-full bg-paper px-6 font-bold text-ink transition hover:-translate-y-0.5">
+        {state === "copied" ? "Copied: paste it in your group chat ✓" : label}
+      </button>
+      {state === "manual" && (
+        <input
+          readOnly
+          value={link}
+          aria-label="Showdown link"
+          onFocus={(e) => e.currentTarget.select()}
+          autoFocus
+          className="h-10 w-full max-w-sm rounded-full bg-white/10 px-4 text-center font-mono text-sm text-paper outline-none"
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Signed out: join by typing a GitHub username, with signing in offered as the better way.
+ * Signing in gets a ✓ and locks the spot; turning on private contributions is what lifts the score.
+ */
+export function UsernameJoin({ code, signInHref }: { code: string; signInHref: string }) {
+  const router = useRouter();
+  const [username, setUsername] = useState("");
+  const [joined, setJoined] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, startBusy] = useTransition();
+  const join = (e: React.FormEvent) => {
+    e.preventDefault();
+    startBusy(async () => {
+      setError(null);
+      const response = await fetch(`/api/showdown/${code}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { login?: string; error?: string };
+      if (!response.ok) return setError(body.error ?? "Couldn't join. Try again.");
+      setJoined(body.login ?? username);
+      setUsername("");
+      router.refresh();
+    });
+  };
+
+  return (
+    <div className="flex w-full max-w-xl flex-col items-center gap-4">
+      <form onSubmit={join} className="flex w-full flex-col gap-2 sm:flex-row">
+        <label className="flex h-14 flex-1 items-center rounded-full border-2 border-white/20 px-5 focus-within:border-sun">
+          <span className="font-mono text-paper/50" aria-hidden="true">
+            @
+          </span>
+          <span className="sr-only">Your GitHub username</span>
+          <input
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="your-github-username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={40}
+            className="h-full w-full bg-transparent pl-1 text-lg text-paper outline-none placeholder:text-paper/35"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={busy || !username.trim()}
+          className="h-14 rounded-full bg-vermilion px-8 text-lg font-bold text-white transition hover:brightness-110 disabled:opacity-60"
+        >
+          {busy ? "Reading your year…" : "Join →"}
+        </button>
+      </form>
+      {error && (
+        <p role="alert" className="text-sm font-semibold text-vermilion">
+          {error}
+        </p>
+      )}
+      {joined && !error && <p className="text-sm text-[#3ddc84]">@{joined} is in. Come back when the clock hits zero.</p>}
+
+      <div className="w-full rounded-3xl bg-white/[0.04] p-5 text-left ring-1 ring-white/10">
+        <p className="font-bold">Want the best shot at the top? 👀</p>
+        <ul className="mt-2 flex flex-col gap-1.5 text-sm text-paper/75">
+          <li>
+            <a href={signInHref} className="font-semibold text-sun underline underline-offset-4">
+              Sign in with GitHub
+            </a>{" "}
+            for a <span className="text-[#3ddc84]">✓</span> next to your name. Your spot is locked, so nobody else can add or change it.
+          </li>
+          <li>
+            Turn on{" "}
+            <a
+              href="https://github.com/settings/profile"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-sun underline underline-offset-4"
+            >
+              Include private contributions
+            </a>{" "}
+            on GitHub, so work in private repos counts toward your score. Then join (or join again) here.
+          </li>
+        </ul>
+      </div>
+    </div>
   );
 }

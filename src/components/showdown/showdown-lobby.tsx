@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- GitHub avatars, already sized by GitHub. */
 import { signInPath } from "@/lib/auth/return-to";
-import type { Player, Showdown } from "@/lib/showdown/logic";
-import { Countdown, InviteButton, JoinButton } from "./showdown-live";
+import { isVerified, type Player, type Showdown } from "@/lib/showdown/logic";
+import { Countdown, InviteButton, JoinButton, UsernameJoin } from "./showdown-live";
 
 const MODE_LABEL = { year: "Year so far", sprint: "Sprint ⚡" } as const;
 const MODE_RULES = {
@@ -43,21 +43,14 @@ export function ShowdownLobby({ showdown, players, viewer }: { showdown: Showdow
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        {!viewer ? (
-          <a
-            href={signInPath(next, "personal")}
-            className="inline-flex h-14 items-center rounded-full bg-vermilion px-8 text-lg font-bold text-white hover:brightness-110"
-          >
-            Sign in with GitHub to join →
-          </a>
-        ) : full ? (
-          <p className="font-semibold text-vermilion">This showdown is full.</p>
-        ) : (
-          <JoinButton code={showdown.code} rejoin={joined} />
-        )}
-        <InviteButton text={`Join my GitHub showdown "${showdown.name}" and see where you rank 👀`} />
-      </div>
+      {full ? (
+        <p className="font-semibold text-vermilion">This showdown is full.</p>
+      ) : !viewer ? (
+        <UsernameJoin code={showdown.code} signInHref={signInPath(next, "personal")} />
+      ) : (
+        <JoinButton code={showdown.code} rejoin={joined} />
+      )}
+      <InviteButton text={`Join my GitHub showdown "${showdown.name}" and see where you rank 👀`} />
       {joined && <p className="-mt-6 text-sm text-[#3ddc84]">You&apos;re in. Come back when the clock hits zero.</p>}
 
       <section className="flex w-full flex-col gap-4">
@@ -84,6 +77,7 @@ export function ShowdownLobby({ showdown, players, viewer }: { showdown: Showdow
                   className="rounded-full bg-white/10"
                 />
                 <span className="font-semibold">@{p.login}</span>
+                {isVerified(p) && <VerifiedMark />}
               </li>
             ))}
           </ul>
@@ -92,5 +86,14 @@ export function ShowdownLobby({ showdown, players, viewer }: { showdown: Showdow
 
       <p className="max-w-xl text-sm text-paper/50">{MODE_RULES[showdown.mode]}</p>
     </div>
+  );
+}
+
+/** Joined by signing in with that GitHub account. */
+export function VerifiedMark() {
+  return (
+    <span title="Signed in with GitHub" className="text-[#3ddc84]">
+      ✓<span className="sr-only"> signed in with GitHub</span>
+    </span>
   );
 }
