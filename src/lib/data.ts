@@ -56,8 +56,13 @@ export class AccessError extends Error {
 /** The viewer's identity is the cache namespace: two viewers can see different private repos. */
 const ns = (session: Session) => session.login || "dev";
 
-export function getViewer(session: Session): Promise<Viewer> {
-  return cached(`${ns(session)}:viewer`, 10 * MINUTE, () => fetchViewer(session.token));
+const viewerKey = (login: string) => `${login || "dev"}:viewer`;
+
+export async function getViewer(session: Session): Promise<Viewer> {
+  const viewer = await cached(viewerKey(session.login), 10 * MINUTE, () => fetchViewer(session.token));
+  // No organizations usually means "not approved yet": don't keep that, so approving shows at once.
+  if (!viewer.organizations.length) forget(viewerKey(session.login));
+  return viewer;
 }
 
 const installationsKey = (login: string) => `${login || "dev"}:installations`;
@@ -72,8 +77,9 @@ async function getAppInstallations(session: Session) {
   return orgs;
 }
 
-/** Called on sign-in: a new token may reach organizations the cached list doesn't have yet. */
-export function forgetInstallations(login: string): void {
+/** Called on sign-in: a new token may reach organizations the cached lists don't have yet. */
+export function forgetSignInLists(login: string): void {
+  forget(viewerKey(login));
   forget(installationsKey(login));
 }
 

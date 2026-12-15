@@ -2,7 +2,7 @@ import { connection, NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/auth/return-to";
 import { consumeOAuthState, startSession } from "@/lib/auth/session";
 import { ConfigError, getConfig } from "@/lib/config";
-import { forgetInstallations } from "@/lib/data";
+import { forgetSignInLists } from "@/lib/data";
 import { fetchViewer } from "@/lib/github/fetchers";
 
 export async function GET(request: NextRequest) {
@@ -63,6 +63,6 @@ export async function GET(request: NextRequest) {
     access,
     clientId: config.githubClientId,
   });
-  forgetInstallations(viewer.login);
+  forgetSignInLists(viewer.login);
   return NextResponse.redirect(new URL(safeNext(next) ?? (access === "personal" ? "/me" : "/"), origin));
 }
