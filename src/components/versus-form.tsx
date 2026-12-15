@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { isValidLogin } from "@/lib/github/validate";
 
 const clean = (v: string) =>
@@ -17,7 +17,9 @@ export function VersusForm({ initial = ["", ""], tone = "light" }: { initial?: [
   const [a, setA] = useState(initial[0]);
   const [b, setB] = useState(initial[1]);
   const [error, setError] = useState<string | null>(null);
-  const [going, setGoing] = useState(false);
+  // A transition, not a flag: it ends when the new match-up has rendered. A flag stayed on when the
+  // form lives on the match-up page itself, which stays mounted while the next one loads.
+  const [going, startGoing] = useTransition();
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,8 +27,7 @@ export function VersusForm({ initial = ["", ""], tone = "light" }: { initial?: [
     if (!isValidLogin(x) || !isValidLogin(y)) return setError("Both need to be GitHub usernames.");
     if (x.toLowerCase() === y.toLowerCase()) return setError("Pick someone else: you'd tie with yourself.");
     setError(null);
-    setGoing(true);
-    router.push(`/vs/${encodeURIComponent(x)}/${encodeURIComponent(y)}`);
+    startGoing(() => router.push(`/vs/${encodeURIComponent(x)}/${encodeURIComponent(y)}`));
   };
 
   const dark = tone === "dark";
