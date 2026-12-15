@@ -99,6 +99,8 @@ export interface OrgAccess {
   pass: { by: string; to: string; expiresAt: number; forViewer: boolean } | null;
 }
 
+const orgKey = (session: Session, orgLogin: string) => `${ns(session)}:org:${orgLogin.toLowerCase()}`;
+
 export async function getOrgAccess(session: Session, orgLogin: string): Promise<OrgAccess> {
   const config = getConfig();
   if (session.access === "personal") throw new AccessError("needs-org-access");
@@ -106,9 +108,13 @@ export async function getOrgAccess(session: Session, orgLogin: string): Promise<
 
   const [viewer, org] = await Promise.all([
     getViewer(session),
-    cached(`${ns(session)}:org:${orgLogin.toLowerCase()}`, 10 * MINUTE, () => fetchOrganization(session.token, orgLogin)),
+    cached(orgKey(session, orgLogin), 10 * MINUTE, () => fetchOrganization(session.token, orgLogin)),
   ]);
-  if (!org) throw new AccessError("org-not-found");
+  if (!org) {
+    // Not kept: "can't see it" usually means "not approved yet", and approving should work at once.
+    forget(orgKey(session, orgLogin));
+    throw new AccessError("org-not-found");
+  }
   if (!org.viewerIsAMember) throw new AccessError("not-a-member");
 
   const isAdmin = org.viewerCanAdminister;

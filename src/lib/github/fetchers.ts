@@ -14,7 +14,7 @@ import type {
   RepositoryBranches,
   ReviewState,
 } from "../wrap/types";
-import { GitHubError, graphql, mapLimit } from "./client";
+import { GitHubError, graphql, graphqlWithErrors, isOrgRestriction, mapLimit, type GraphQLResponse } from "./client";
 import * as Q from "./queries";
 import { yearRange } from "./validate";
 
@@ -114,14 +114,26 @@ export interface Organization {
 type OrgPage = Omit<Organization, "members"> & { membersWithRole: Connection<Member> & { totalCount: number } };
 
 /** The organization and all its members, or null when it doesn't exist or the viewer can't see it. */
+function errorKind(errors: NonNullable<GraphQLResponse<unknown>["errors"]>): "forbidden" | "unknown" {
+  return errors.some((e) => e.type === "FORBIDDEN") ? "forbidden" : "unknown";
+}
+
 export async function fetchOrganization(token: string, org: string): Promise<Organization | null> {
   const members: Member[] = [];
   let after: string | null = null;
   let head: Omit<Organization, "members"> | null = null;
   do {
-    const data: { organization: OrgPage | null } = await graphql(token, Q.ORGANIZATION, { org, after });
-    if (!data.organization) return null;
-    const { membersWithRole, ...rest } = data.organization;
+    const response: GraphQLResponse<{ organization: OrgPage | null }> = await graphqlWithErrors(token, Q.ORGANIZATION, { org, after });
+    const { data, errors } = response;
+    if (!data?.organization) {
+      // GitHub answers a refused organization with null plus the reason: pass the reason on, so the
+      // page says the app isn't added (or approved) there, not that the name is wrong.
+      const reason = errors?.[0]?.message;
+      if (isOrgRestriction(errors)) throw new GitHubError("restricted", reason ?? "Organization access restricted.");
+      if (errors?.some((e) => e.type !== "NOT_FOUND")) throw new GitHubError(errorKind(errors), reason ?? "GitHub refused the request.");
+      return null;
+    }
+    const { membersWithRole, ...rest }: OrgPage = data.organization;
     head = rest;
     members.push(...present(membersWithRole.nodes));
     after = membersWithRole.pageInfo.hasNextPage ? membersWithRole.pageInfo.endCursor : null;

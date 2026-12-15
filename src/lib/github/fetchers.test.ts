@@ -153,4 +153,34 @@ describe("organization access restrictions", async () => {
     );
     await expect(graphql("token", "query Organization { x }")).rejects.toMatchObject({ kind: "restricted" });
   });
+
+  it("are reported when GitHub returns the organization as null with the reason beside it", async () => {
+    const { fetchOrganization } = await import("./fetchers");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        json({
+          data: { organization: null },
+          errors: [{ type: "FORBIDDEN", path: ["organization"], message: "Resource not accessible by integration" }],
+        }),
+      ),
+    );
+    await expect(fetchOrganization("token", "acme")).rejects.toMatchObject({ kind: "restricted" });
+  });
+
+  it("leave a truly unknown organization as not found", async () => {
+    const { fetchOrganization } = await import("./fetchers");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        json({
+          data: { organization: null },
+          errors: [
+            { type: "NOT_FOUND", path: ["organization"], message: "Could not resolve to an Organization with the login of 'nope'." },
+          ],
+        }),
+      ),
+    );
+    await expect(fetchOrganization("token", "nope")).resolves.toBeNull();
+  });
 });

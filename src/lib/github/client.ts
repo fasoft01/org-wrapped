@@ -22,7 +22,7 @@ export class GitHubError extends Error {
   }
 }
 
-interface GraphQLResponse<T> {
+export interface GraphQLResponse<T> {
   data?: T;
   errors?: { type?: string; message: string; path?: (string | number)[] }[];
 }
@@ -33,6 +33,18 @@ interface GraphQLResponse<T> {
  * back as partial data; anything that leaves no data at all throws.
  */
 export async function graphql<T>(token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  return (await graphqlWithErrors<T>(token, query, variables)).data as T;
+}
+
+/**
+ * Like `graphql`, but also hands back the errors that came with partial data, for callers that
+ * must explain a part GitHub left out (an organization field that came back null, say).
+ */
+export async function graphqlWithErrors<T>(
+  token: string,
+  query: string,
+  variables: Record<string, unknown> = {},
+): Promise<GraphQLResponse<T>> {
   const response = await fetch(ENDPOINT, {
     method: "POST",
     headers: {
@@ -69,7 +81,12 @@ export async function graphql<T>(token: string, query: string, variables: Record
     if (first.type === "FORBIDDEN") throw new GitHubError("forbidden", first.message);
     throw new GitHubError("unknown", first.message);
   }
-  return body.data as T;
+  return body;
+}
+
+/** Whether GitHub's errors say the organization hasn't let this app in (see ORG_RESTRICTED). */
+export function isOrgRestriction(errors: GraphQLResponse<unknown>["errors"]): boolean {
+  return !!errors?.some((e) => ORG_RESTRICTED.test(e.message));
 }
 
 /** Runs async tasks with at most `limit` in flight, keeping GitHub's secondary rate limits happy. */
