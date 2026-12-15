@@ -20,6 +20,20 @@ function readableOn(hex: string): string {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? "#121110" : "#ffffff";
 }
+/**
+ * `fg` laid over `bg` at `alpha`, as one solid colour. Use it instead of `opacity` on shapes: the
+ * renderer paints every semi-transparent element on its own full-size layer, which made cards with
+ * hundreds of faded squares take seconds to draw.
+ */
+function mix(fg: string, bg: string, alpha: number): string {
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (!hex.test(fg) || !hex.test(bg)) return fg;
+  const channel = (i: number) =>
+    Math.round(parseInt(fg.slice(i, i + 2), 16) * alpha + parseInt(bg.slice(i, i + 2), 16) * (1 - alpha))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+}
 const clock = (h: number | null) => (h === null ? "–" : `${String(h).padStart(2, "0")}:00`);
 
 /** GitHub avatars take a size parameter; inline data URLs are used as they are. */
@@ -197,8 +211,7 @@ function Bento({ w, c }: { w: Wrap; c: CardColor }) {
                   flexGrow: 1,
                   height: `${Math.max(8, (m / monthMax) * 100)}%`,
                   borderRadius: 6,
-                  background: heroText,
-                  opacity: i === bestMonth ? 1 : 0.35,
+                  background: i === bestMonth ? heroText : mix(heroText, c.accent, 0.35),
                 }}
               />
             ))}
@@ -277,8 +290,7 @@ function Bento({ w, c }: { w: Wrap; c: CardColor }) {
               width: 13,
               height: 13,
               borderRadius: 3,
-              background: c.fg,
-              opacity: d.count ? 0.25 + (d.count / dayMax) * 0.75 : 0.1,
+              background: mix(c.fg, c.bg, d.count ? 0.25 + (d.count / dayMax) * 0.75 : 0.1),
             }}
           />
         ))}
@@ -291,6 +303,7 @@ function Bento({ w, c }: { w: Wrap; c: CardColor }) {
 // ---------------------------------------------------------------- terminal
 
 const LINE_WIDTH = 34;
+const TERMINAL_BG = "#0c0d10";
 
 /** "commits ........... 2,840": label and value padded to one width, like CLI output. */
 function leader(label: string, value: string): string {
@@ -299,13 +312,13 @@ function leader(label: string, value: string): string {
 }
 
 /** A CLI-style progress bar drawn as shapes: crisp, and no font lookups for block glyphs. */
-function Bar({ share, color }: { share: number; color: string }) {
+function Bar({ share, color, track }: { share: number; color: string; track: string }) {
   const cells = 14;
   const filled = Math.round(share * cells);
   return (
     <div style={{ display: "flex", gap: 3 }}>
       {Array.from({ length: cells }, (_, i) => (
-        <div key={i} style={{ display: "flex", width: 14, height: 28, background: color, opacity: i < filled ? 1 : 0.18 }} />
+        <div key={i} style={{ display: "flex", width: 14, height: 28, background: i < filled ? color : mix(color, track, 0.18) }} />
       ))}
     </div>
   );
@@ -334,13 +347,22 @@ function Terminal({ w, c }: { w: Wrap; c: CardColor }) {
           display: "flex",
           flexDirection: "column",
           flexGrow: 1,
-          background: "#0c0d10",
+          background: TERMINAL_BG,
+          // Rounded without overflow:hidden: clipping the whole window made this card ~15x slower to draw.
           borderRadius: 28,
-          overflow: "hidden",
           boxShadow: "18px 18px 0 rgba(0,0,0,.35)",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "22px 28px", background: "#1a1c21" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            padding: "22px 28px",
+            background: "#1a1c21",
+            borderRadius: "28px 28px 0 0",
+          }}
+        >
           {["#ff5f56", "#ffbd2e", "#27c93f"].map((dot) => (
             <div key={dot} style={{ display: "flex", width: 22, height: 22, borderRadius: 22, background: dot }} />
           ))}
@@ -377,7 +399,7 @@ function Terminal({ w, c }: { w: Wrap; c: CardColor }) {
               {langs.map((l) => (
                 <div key={l.name} style={{ display: "flex", alignItems: "center", fontSize: 30, height: 48 }}>
                   <div style={{ display: "flex", width: 250 }}>{l.name.slice(0, 12)}</div>
-                  <Bar share={l.share} color={l.color ?? c.accent} />
+                  <Bar share={l.share} color={l.color ?? c.accent} track={TERMINAL_BG} />
                   <div style={{ display: "flex", marginLeft: 18, color: dim }}>{`${Math.round(l.share * 100)}%`}</div>
                 </div>
               ))}

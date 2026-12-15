@@ -29,9 +29,20 @@ export function CardStudio({
 }) {
   const [style, setStyle] = useState<CardStyle>("poster");
   const [color, setColor] = useState<CardColorId>("vermilion");
-  const [loading, setLoading] = useState(true);
+  const [phase, setPhase] = useState<"loading" | "ready" | "failed">("loading");
+  /** Seconds the current card has been printing: the message changes so a slow print never looks stuck. */
+  const [waited, setWaited] = useState(0);
+  /** Bumped by "Try again", so the browser asks for the image afresh instead of reusing the failure. */
+  const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
-  const src = useMemo(() => withCardOptions(imageHref, style, color), [imageHref, style, color]);
+  const href = useMemo(() => withCardOptions(imageHref, style, color), [imageHref, style, color]);
+  const src = attempt ? `${href}&attempt=${attempt}` : href;
+
+  useEffect(() => {
+    if (phase !== "loading") return;
+    const timer = setInterval(() => setWaited((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [phase, src]);
 
   // The card is 4:5: fit the largest such box into whatever space the slide leaves.
   const slot = useRef<HTMLDivElement>(null);
@@ -50,13 +61,18 @@ export function CardStudio({
     return () => observer.disconnect();
   }, []);
 
-  // Warm the other styles in this colour, so switching feels instant.
+  // Warm the other styles in this colour, so switching feels instant: only once the card on screen
+  // is done, so they don't compete with it for the server.
   useEffect(() => {
+    if (phase !== "ready") return;
     for (const s of CARD_STYLES) if (s.id !== style) new Image().src = withCardOptions(imageHref, s.id, color);
-  }, [imageHref, style, color]);
+  }, [phase, imageHref, style, color]);
 
   const pick = (next: { style?: CardStyle; color?: CardColorId }) => {
-    setLoading(true);
+    if ((next.style ?? style) === style && (next.color ?? color) === color) return;
+    setPhase("loading");
+    setWaited(0);
+    setAttempt(0);
     setStatus(null);
     if (next.style) setStyle(next.style);
     if (next.color) setColor(next.color);
@@ -109,11 +125,39 @@ export function CardStudio({
             key={src}
             src={src}
             alt={`Share card, ${style} style`}
-            onLoad={() => setLoading(false)}
-            onError={() => setLoading(false)}
-            className="holo-face block h-full w-full object-cover"
+            onLoad={() => setPhase("ready")}
+            onError={() => setPhase("failed")}
+            className={`holo-face block h-full w-full object-cover ${phase === "ready" ? "" : "invisible"}`}
           />
-          {loading && <div className="card-shimmer absolute inset-0" aria-hidden="true" />}
+          {phase === "loading" && (
+            <div className="card-shimmer absolute inset-0 flex flex-col items-center justify-center gap-[2cqw] p-[8cqw] text-center">
+              <span className="card-printing-dot size-[3cqw] rounded-full bg-vermilion" aria-hidden="true" />
+              <p role="status" aria-live="polite" className="text-[4.4cqw] font-bold text-paper">
+                {printingMessage(waited)}
+              </p>
+              <p className="text-[3.2cqw] text-paper/70">
+                {waited < 4 ? "Laying out your year" : "Big years take a moment to print. Hang tight."}
+              </p>
+            </div>
+          )}
+          {phase === "failed" && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-[3cqw] bg-[#1d1b19] p-[8cqw] text-center">
+              <p role="alert" className="text-[4.4cqw] font-bold text-paper">
+                This card didn&apos;t print
+              </p>
+              <p className="text-[3.2cqw] text-paper/70">The server may be busy waking up. A second try usually works.</p>
+              <button
+                onClick={() => {
+                  setPhase("loading");
+                  setWaited(0);
+                  setAttempt((n) => n + 1);
+                }}
+                className="min-h-10 rounded-full bg-paper px-[5cqw] text-[3.8cqw] font-bold text-ink"
+              >
+                Try again
+              </button>
+            </div>
+          )}
         </HoloTilt>
       </div>
 
@@ -161,14 +205,14 @@ export function CardStudio({
           Share
         </button>
         <a
-          href={withCardOptions(imageHref, style, color)}
+          href={href}
           download={`${fileName}-${style}.png`}
           className="flex h-[12.5cqw] min-h-12 items-center justify-center rounded-full bg-paper text-[4.2cqw] font-bold text-ink"
         >
           Save image
         </a>
       </div>
-      {wrap && <ReelMaker wrap={wrap} cardUrl={withCardOptions(imageHref, style, color)} fileName={`${fileName}-reel`} />}
+      {wrap && <ReelMaker wrap={wrap} cardUrl={href} fileName={`${fileName}-reel`} />}
       <button onClick={copy} className="text-[3.6cqw] font-semibold text-paper/80 underline underline-offset-4">
         Copy as text
       </button>
@@ -177,4 +221,12 @@ export function CardStudio({
       </p>
     </div>
   );
+}
+
+/** What the card overlay says while the image renders, by seconds waited. */
+function printingMessage(seconds: number): string {
+  if (seconds < 4) return "Printing your card…";
+  if (seconds < 12) return "Still printing…";
+  if (seconds < 25) return "Adding the finishing touches…";
+  return "Nearly there…";
 }

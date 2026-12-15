@@ -361,8 +361,18 @@ html {
   background-size: 200% 100%;
   animation: card-shimmer 1.1s linear infinite;
 }
+@keyframes card-printing {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+.card-printing-dot {
+  animation: card-printing 1.2s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .card-shimmer {
+  .card-shimmer,
+  .card-printing-dot {
     animation: none;
   }
 }
