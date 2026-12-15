@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { isVerified, ordinal, type RankedPlayer, type Results, type Showdown } from "@/lib/showdown/logic";
 import { VerifiedMark } from "./showdown-lobby";
+import { StandingRow } from "./showdown-board";
 import { InviteButton } from "./showdown-live";
 
 const avatar = (p: RankedPlayer, size: number) => `${p.avatarUrl}${p.avatarUrl.includes("?") ? "&" : "?"}s=${size * 2}`;
@@ -9,12 +10,6 @@ const avatar = (p: RankedPlayer, size: number) => `${p.avatarUrl}${p.avatarUrl.i
 function scoreLabel(showdown: Showdown, p: RankedPlayer): string {
   if (showdown.mode === "sprint") return `${p.score.toLocaleString("en")} pts`;
   return `${p.score.toLocaleString("en")} contributions`;
-}
-
-function detail(showdown: Showdown, p: RankedPlayer): string {
-  if (showdown.mode === "sprint" && p.sprint)
-    return `${p.sprint.commits} commits · ${p.sprint.pullRequests} PRs · ${p.sprint.reviews} reviews`;
-  return `${p.stats.longestStreak}-day streak · ${p.stats.activeDays} active days`;
 }
 
 /**
@@ -36,14 +31,17 @@ export function ShowdownResults({ showdown, results, viewer }: { showdown: Showd
     : `The results are in for "${showdown.name}" 🏆`;
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col items-center gap-12 px-5 py-14 sm:py-20">
-      <header className="flex flex-col items-center gap-3 text-center">
-        <p className="font-mono text-sm text-sun">showdown · {showdown.code} · results are in</p>
-        <h1 className="display text-[clamp(40px,8vw,76px)] leading-[0.95]">{showdown.name}</h1>
-        <p className="text-paper/60">
-          {ranking.length} {ranking.length === 1 ? "dev" : "devs"} · {showdown.mode === "sprint" ? "Sprint" : `${showdown.year} so far`} ·
-          started by @{showdown.createdBy}
+    <div className="mx-auto flex max-w-2xl flex-col items-center gap-10 px-4 py-10 sm:px-5 sm:py-14">
+      <header className="flex flex-col items-center gap-4 text-center">
+        <p className="flex flex-wrap items-center justify-center gap-2 font-mono text-xs text-paper/70">
+          <span className="rounded-full bg-sun px-3 py-1 font-bold text-ink">{showdown.code}</span>
+          <span className="rounded-full bg-vermilion px-3 py-1 font-bold text-white">Final results 🏁</span>
+          <span className="rounded-full bg-white/[0.06] px-3 py-1 ring-1 ring-white/10">
+            {ranking.length} {ranking.length === 1 ? "dev" : "devs"} · {showdown.mode === "sprint" ? "Sprint" : `${showdown.year} so far`}
+          </span>
         </p>
+        <h1 className="display text-[clamp(40px,9vw,72px)] leading-[0.95] text-balance">{showdown.name}</h1>
+        <p className="text-sm text-paper/55">Started by @{showdown.createdBy}</p>
       </header>
 
       {ranking.length === 0 ? (
@@ -68,28 +66,9 @@ export function ShowdownResults({ showdown, results, viewer }: { showdown: Showd
           )}
 
           {rest.length > 0 && (
-            <ol className="flex w-full flex-col gap-2" aria-label="The rest of the leaderboard">
+            <ol className="flex w-full flex-col gap-1.5" aria-label="The rest of the leaderboard">
               {rest.map((p, i) => (
-                <li
-                  key={p.login}
-                  className={`showdown-rise flex items-center gap-4 rounded-2xl px-4 py-3 ring-1 ${
-                    p.login === me?.login ? "bg-sun/15 ring-sun" : "bg-white/[0.04] ring-white/10"
-                  }`}
-                  style={{ animationDelay: `${(rest.length - 1 - i) * step}ms` }}
-                >
-                  <span className="display w-10 text-right text-2xl text-paper/60">{p.place}</span>
-                  <img src={avatar(p, 40)} alt="" width={40} height={40} className="rounded-full bg-white/10" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-semibold">
-                      @{p.login} {isVerified(p) && <VerifiedMark />}
-                    </span>
-                    <span className="truncate text-sm text-sun">{p.nickname.title}</span>
-                  </span>
-                  <span className="text-right">
-                    <span className="tabular block font-bold">{scoreLabel(showdown, p)}</span>
-                    <span className="hidden text-xs text-paper/50 sm:block">{detail(showdown, p)}</span>
-                  </span>
-                </li>
+                <StandingRow key={p.login} p={p} mode={showdown.mode} mine={p.login === me?.login} delay={(rest.length - 1 - i) * step} />
               ))}
             </ol>
           )}

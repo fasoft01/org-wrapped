@@ -17,7 +17,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   try {
     const as = session ? { session } : { username: username!, visitor: await visitorId() };
     const player = await joinShowdown(code.toUpperCase(), as);
-    return NextResponse.json({ login: player.login });
+    return NextResponse.json({ login: player.login, avatarUrl: player.avatarUrl });
   } catch (error) {
     return showdownFailure(error);
   }

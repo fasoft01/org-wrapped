@@ -8,7 +8,8 @@ import type { Player, Results, Showdown } from "./logic";
  * showdowns off rather than losing them on the next restart.
  *
  * Keys: sd:<code> (settings), sd:<code>:players (hash of login → player),
- * sd:<code>:results, sd:<code>:lock (one reveal at a time), sd:made:<login>:<day> (creation limit).
+ * sd:<code>:results, sd:<code>:lock (one reveal at a time), sd:<code>:live (a running sprint's
+ * standings, a few minutes old at most), sd:made:<login>:<day> (creation limit).
  * Every key expires a while after the showdown ends.
  */
 export interface ShowdownStore {
@@ -19,8 +20,11 @@ export interface ShowdownStore {
   savePlayer(code: string, player: Player, ttlSeconds: number): Promise<void>;
   results(code: string): Promise<Results | null>;
   saveResults(code: string, results: Results, ttlSeconds: number): Promise<void>;
-  /** True if this caller got the lock (nobody else is revealing this showdown). */
-  lock(code: string, seconds: number): Promise<boolean>;
+  /** True if this caller got the lock (nobody else is doing `purpose` for this showdown). */
+  lock(code: string, seconds: number, purpose?: string): Promise<boolean>;
+  /** A short-lived value kept as JSON: sd:<code>:<name>. */
+  getJSON<T>(code: string, name: string): Promise<T | null>;
+  setJSON(code: string, name: string, value: unknown, ttlSeconds: number): Promise<void>;
   /** Adds one to a counter that resets after `ttlSeconds`, and returns the new count. */
   bump(key: string, ttlSeconds: number): Promise<number>;
 }
@@ -77,9 +81,16 @@ class UpstashStore implements ShowdownStore {
   async saveResults(code: string, r: Results, ttl: number) {
     await this.run([["SET", `sd:${code}:results`, JSON.stringify(r), "EX", ttl]]);
   }
-  async lock(code: string, seconds: number) {
-    const [result] = await this.run<string | null>([["SET", `sd:${code}:lock`, "1", "NX", "EX", seconds]]);
+  async lock(code: string, seconds: number, purpose = "lock") {
+    const [result] = await this.run<string | null>([["SET", `sd:${code}:${purpose}`, "1", "NX", "EX", seconds]]);
     return result === "OK";
+  }
+  async getJSON<T>(code: string, name: string) {
+    const [raw] = await this.run<string | null>([["GET", `sd:${code}:${name}`]]);
+    return raw ? (JSON.parse(raw) as T) : null;
+  }
+  async setJSON(code: string, name: string, value: unknown, ttl: number) {
+    await this.run([["SET", `sd:${code}:${name}`, JSON.stringify(value), "EX", ttl]]);
   }
   async bump(key: string, ttl: number) {
     const [count] = await this.run<number>([
@@ -132,10 +143,16 @@ class MemoryStore implements ShowdownStore {
   async saveResults(code: string, r: Results, ttl: number) {
     this.write(`sd:${code}:results`, r, ttl);
   }
-  async lock(code: string, seconds: number) {
-    if (this.read(`sd:${code}:lock`)) return false;
-    this.write(`sd:${code}:lock`, true, seconds);
+  async lock(code: string, seconds: number, purpose = "lock") {
+    if (this.read(`sd:${code}:${purpose}`)) return false;
+    this.write(`sd:${code}:${purpose}`, true, seconds);
     return true;
+  }
+  async getJSON<T>(code: string, name: string) {
+    return this.read<T>(`sd:${code}:${name}`) ?? null;
+  }
+  async setJSON(code: string, name: string, value: unknown, ttl: number) {
+    this.write(`sd:${code}:${name}`, value, ttl);
   }
   async bump(key: string, ttl: number) {
     const count = (this.read<number>(key) ?? 0) + 1;

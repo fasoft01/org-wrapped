@@ -155,6 +155,32 @@ export async function revealResults(showdown: Showdown, players: Player[], store
   return results;
 }
 
+/** How old a running sprint's standings may get: each refresh reads every player's events. */
+const LIVE_SPRINT_SECONDS = 180;
+
+/**
+ * The standings while the clock runs. A year showdown ranks the snapshots players joined with;
+ * a sprint is re-scored from GitHub every few minutes by whichever visit finds it stale, and
+ * everyone else sees the last scoring (or join order, the very first time).
+ */
+export async function liveResults(showdown: Showdown, players: Player[], store: ShowdownStore): Promise<Results> {
+  if (showdown.mode === "year") return computeResults(showdown, players, null, Date.now());
+  type Live = { at: number; scores: [string, SprintScore][] };
+  let live = await store.getJSON<Live>(showdown.code, "live");
+  const stale = !live || Date.now() - live.at > LIVE_SPRINT_SECONDS * 1000;
+  if (stale && players.length > 0 && (await store.lock(showdown.code, 60, "live-lock"))) {
+    const found = await mapLimit(
+      players,
+      5,
+      async (p) => [p.login.toLowerCase(), await sprintFor(p.login, showdown)] as [string, SprintScore],
+    );
+    live = { at: Date.now(), scores: found };
+    await store.setJSON(showdown.code, "live", live, ttlFor(showdown));
+  }
+  const results = computeResults(showdown, players, new Map(live?.scores ?? []), live?.at ?? Date.now());
+  return results;
+}
+
 const EVENT_PAGES = 3; // GitHub keeps 300 public events per person at most.
 
 /** A player's sprint from their public events between the start and the end. */

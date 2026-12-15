@@ -8,7 +8,7 @@ import { Loader } from "@/components/loader";
 import { getSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config";
 import { hasEnded, isCode } from "@/lib/showdown/logic";
-import { loadShowdown, revealResults } from "@/lib/showdown/service";
+import { liveResults, loadShowdown, revealResults } from "@/lib/showdown/service";
 import { showdownStore } from "@/lib/showdown/store";
 
 export async function generateMetadata({ params }: PageProps<"/s/[code]">) {
@@ -53,7 +53,10 @@ async function Showdown({ params }: { params: Promise<{ code: string }> }) {
   const session = await getSession();
 
   if (!hasEnded(showdown)) {
-    return <ShowdownLobby showdown={showdown} players={players} viewer={session?.login ?? null} />;
+    const live = await liveResults(showdown, players, store);
+    return (
+      <ShowdownLobby showdown={showdown} live={live} viewer={session ? { login: session.login, avatarUrl: session.avatarUrl } : null} />
+    );
   }
   const results = await revealResults(showdown, players, store);
   if (!results) {

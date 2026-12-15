@@ -263,3 +263,43 @@ export function ordinal(n: number): string {
   const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
   return `${n}${s}`;
 }
+
+export type BoardRow = { kind: "player"; player: RankedPlayer } | { kind: "gap"; hidden: number };
+
+/**
+ * Which rows a long leaderboard shows: the top `top`, then the rows around `me` (so whoever is
+ * 27th sees themselves and who to catch), with gaps standing in for the rest.
+ */
+export function boardRows(ranking: RankedPlayer[], me: string | null, top = 10, around = 2): BoardRow[] {
+  const at = me ? ranking.findIndex((p) => p.login.toLowerCase() === me.toLowerCase()) : -1;
+  const keep = new Set<number>();
+  for (let i = 0; i < Math.min(top, ranking.length); i++) keep.add(i);
+  if (at >= 0) for (let i = Math.max(0, at - around); i <= Math.min(ranking.length - 1, at + around); i++) keep.add(i);
+  // A gap of one row hides nothing worth hiding: show it.
+  for (let i = 1; i < ranking.length - 1; i++) if (!keep.has(i) && keep.has(i - 1) && keep.has(i + 1)) keep.add(i);
+
+  const rows: BoardRow[] = [];
+  let hidden = 0;
+  ranking.forEach((player, i) => {
+    if (keep.has(i)) {
+      if (hidden) rows.push({ kind: "gap", hidden });
+      hidden = 0;
+      rows.push({ kind: "player", player });
+    } else hidden++;
+  });
+  if (hidden) rows.push({ kind: "gap", hidden });
+  return rows;
+}
+
+/** How far `me` is behind the next place up, in the board's own score; null at the top. */
+export function gapToNextPlace(ranking: RankedPlayer[], me: string): { place: number; behind: number; login: string } | null {
+  const at = ranking.findIndex((p) => p.login.toLowerCase() === me.toLowerCase());
+  if (at <= 0) return null;
+  const mine = ranking[at];
+  const above = ranking
+    .slice(0, at)
+    .reverse()
+    .find((p) => p.place < mine.place);
+  if (!above) return null;
+  return { place: above.place, behind: Math.max(0, above.score - mine.score), login: above.login };
+}

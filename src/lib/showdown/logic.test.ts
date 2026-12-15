@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  boardRows,
   computeResults,
+  gapToNextPlace,
   isCode,
   newCode,
   ordinal,
@@ -172,5 +174,31 @@ describe("ordinal", () => {
       "22nd",
       "101st",
     ]);
+  });
+});
+
+describe("boardRows", () => {
+  const ranking = rankYear(Array.from({ length: 40 }, (_, i) => player(`p${i + 1}`, { contributions: 1000 - i })));
+  const shape = (rows: ReturnType<typeof boardRows>) => rows.map((r) => (r.kind === "gap" ? `…${r.hidden}` : r.player.place));
+
+  it("shows the top 10, then the rows around me, with gaps for the rest", () => {
+    expect(shape(boardRows(ranking, "p27"))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, "…14", 25, 26, 27, 28, 29, "…11"]);
+  });
+
+  it("doesn't hide a single row between two shown ones", () => {
+    expect(shape(boardRows(ranking, "p13"))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, "…25"]);
+  });
+
+  it("shows only the top when I'm not on the board", () => {
+    expect(shape(boardRows(ranking, null))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, "…30"]);
+  });
+});
+
+describe("gapToNextPlace", () => {
+  it("says who to catch and by how much", () => {
+    const ranking = rankYear([player("a", { contributions: 90 }), player("b", { contributions: 90 }), player("c", { contributions: 70 })]);
+    expect(gapToNextPlace(ranking, "c")).toEqual({ place: 1, behind: 20, login: "b" });
+    expect(gapToNextPlace(ranking, "a")).toBeNull();
+    expect(gapToNextPlace(ranking, "b")).toBeNull();
   });
 });
