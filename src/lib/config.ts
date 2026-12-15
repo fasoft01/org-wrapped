@@ -32,8 +32,20 @@ export interface AppConfig {
    * read-only permissions that GitHub enforces, granted per organization by installing it.
    */
   githubApp: { slug: string; installUrl: string } | null;
+  /**
+   * GitLab sign-in, when GITLAB_CLIENT_ID and GITLAB_CLIENT_SECRET are set: gitlab.com, or a
+   * self-hosted GitLab at GITLAB_URL. Null keeps the site GitHub-only.
+   */
+  gitlab: GitLabConfig | null;
   /** Usernames shown on the landing page (avatar wall and featured cards). Lowercase. */
   featuredProfiles: string[];
+}
+
+export interface GitLabConfig {
+  clientId: string;
+  clientSecret: string;
+  /** The GitLab instance, no trailing slash, e.g. https://gitlab.com. */
+  url: string;
 }
 
 export class ConfigError extends Error {}
@@ -79,6 +91,7 @@ export function getConfig(): AppConfig {
     devToken,
     publicToken: env.GITHUB_PUBLIC_TOKEN?.trim() || null,
     githubApp: githubApp(env.GITHUB_APP_SLUG),
+    gitlab: gitlab(env),
     featuredProfiles: [
       ...new Set((list(env.FEATURED_PROFILES) ?? []).map((l) => l.replace(/^@/, "").toLowerCase()).filter(isValidLogin)),
     ].slice(0, 24),
@@ -118,4 +131,29 @@ function githubApp(value: string | undefined): AppConfig["githubApp"] {
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(slug))
     throw new ConfigError("GITHUB_APP_SLUG must be the app's URL name, as in github.com/apps/<slug>.");
   return { slug, installUrl: `https://github.com/apps/${slug}/installations/new` };
+}
+
+/** GitLab sign-in needs both halves of its OAuth application; GITLAB_URL defaults to gitlab.com. */
+function gitlab(env: NodeJS.ProcessEnv): GitLabConfig | null {
+  const clientId = env.GITLAB_CLIENT_ID?.trim() ?? "";
+  const clientSecret = env.GITLAB_CLIENT_SECRET?.trim() ?? "";
+  if (!clientId && !clientSecret) return null;
+  if (!clientId || !clientSecret) throw new ConfigError("Set both GITLAB_CLIENT_ID and GITLAB_CLIENT_SECRET, or neither.");
+  return { clientId, clientSecret, url: gitlabUrl(env.GITLAB_URL) };
+}
+
+/** The GitLab instance's address: https, or http for a server on this machine. */
+export function gitlabUrl(value: string | undefined): string {
+  const raw = value?.trim() || "https://gitlab.com";
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ConfigError("GITLAB_URL must be the address of your GitLab, e.g. https://gitlab.example.com.");
+  }
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local))
+    throw new ConfigError("GITLAB_URL must start with https:// (http is only allowed for localhost).");
+  if (url.search || url.hash) throw new ConfigError("GITLAB_URL must be just the address, without ? or #.");
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
 }

@@ -1,3 +1,4 @@
+import { providerWords } from "../provider";
 import type { Wrap } from "./types";
 
 const MONTH_NAMES_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -18,7 +19,7 @@ export function summaryStats(w: Wrap, slots = 6): SummaryStat[] {
   const timed = w.time.sampleSize >= 20;
   const candidates: (SummaryStat | false)[] = [
     { value: fmt(w.headline.value), label: w.headline.label },
-    w.pullRequests.merged > 0 && { value: fmt(w.pullRequests.merged), label: "PRs merged" },
+    w.pullRequests.merged > 0 && { value: fmt(w.pullRequests.merged), label: providerWords("PRs merged", w.provider) },
     w.reviews.forOthers > 0 && { value: fmt(w.reviews.forOthers), label: "reviews for others" },
     (w.recognition?.stars ?? 0) > 0 && { value: fmt(w.recognition!.stars), label: "stars earned" },
     timed && { value: `${Math.round(w.time.afterHoursShare * 100)}%`, label: "after hours" },

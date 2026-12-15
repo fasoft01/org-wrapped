@@ -40,3 +40,21 @@ describe("team passes", () => {
     expect(passCookieName("Acme-Labs")).toBe("ow_pass_acme-labs");
   });
 });
+
+describe("team passes across providers", () => {
+  it("never let a GitLab group's pass open a GitHub organization of the same name, or the other way", async () => {
+    const SECRET = "a-very-long-test-secret-of-at-least-32-chars";
+    const { passGrants, passCookieName, sealPass, unsealPass } = await import("./team-pass");
+    const gitlab = await unsealPass(await sealPass({ org: "acme", to: "bob", by: "alice", provider: "gitlab" }, SECRET, 60), SECRET);
+    expect(gitlab?.provider).toBe("gitlab");
+    expect(passGrants(gitlab, "acme", "bob", "gitlab")).toBe(true);
+    expect(passGrants(gitlab, "acme", "bob", "github")).toBe(false);
+
+    const github = await unsealPass(await sealPass({ org: "acme", to: "bob", by: "alice" }, SECRET, 60), SECRET);
+    expect(github).not.toHaveProperty("provider");
+    expect(passGrants(github, "acme", "bob")).toBe(true);
+    expect(passGrants(github, "acme", "bob", "gitlab")).toBe(false);
+
+    expect(passCookieName("acme", "gitlab")).not.toBe(passCookieName("acme"));
+  });
+});

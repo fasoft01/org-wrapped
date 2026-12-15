@@ -6,21 +6,33 @@ import type { ReactNode } from "react";
 import { AUTHOR, DEPLOY_VERCEL_URL, REPO_URL } from "@/lib/site";
 import { RULES } from "@/lib/wrap";
 import { LogoMark } from "../brand";
-import { GitHubIcon } from "../ui";
+import { GitHubIcon, GitLabIcon } from "../ui";
 import { CommitField } from "../effects/commit-field";
 import { CopyBlock } from "./copy-block";
 import { LiveSection } from "../live/live-section";
 
 const SIGN_IN_ERRORS: Record<string, string> = {
-  denied: "GitHub sign-in was cancelled.",
+  denied: "Sign-in was cancelled.",
   state: "The sign-in link expired. Please try again.",
-  exchange: "GitHub didn't accept the sign-in. Check the OAuth app's client ID, secret and callback URL.",
-  profile: "Signed in, but GitHub didn't return your profile. Please try again.",
+  exchange: "The sign-in wasn't accepted. Check the OAuth app's client ID, secret and callback URL.",
+  profile: "Signed in, but your profile didn't come back. Please try again.",
   setup: "Sign-in isn't set up on this site yet. The demo works without it.",
+  "gitlab-off": "GitLab sign-in isn't set up on this site.",
 };
 
 /** The public face of a deployment: what this is, a live demo, and how to host your own. */
-export function Landing({ error, setupError, featured = [] }: { error?: string; setupError?: string; featured?: string[] }) {
+export function Landing({
+  error,
+  setupError,
+  featured = [],
+  gitlab = false,
+}: {
+  error?: string;
+  setupError?: string;
+  featured?: string[];
+  /** Whether this deployment also signs in with GitLab. */
+  gitlab?: boolean;
+}) {
   return (
     <div className="flex min-h-dvh flex-col">
       {setupError && (
@@ -31,7 +43,7 @@ export function Landing({ error, setupError, featured = [] }: { error?: string; 
       )}
       <Nav />
       <main className="flex-1">
-        <Hero error={error} />
+        <Hero error={error} gitlab={gitlab} />
         <HeadToHead />
         <NicknameMarquee />
         <Featured logins={featured} />
@@ -120,7 +132,7 @@ function Nav() {
 
 // ----------------------------------------------------------------- hero
 
-function Hero({ error }: { error?: string }) {
+function Hero({ error, gitlab }: { error?: string; gitlab: boolean }) {
   return (
     <section className="relative overflow-hidden">
       {/* A living contribution graph; faded out where the headline sits. */}
@@ -163,11 +175,19 @@ function Hero({ error }: { error?: string }) {
           <UsernameForm />
           <p className="mt-4 text-sm text-[var(--muted)]">
             Personal wraps only ask GitHub for your public profile, with no access to code. Running a team?{" "}
-            <a href="/api/auth/login" className="font-semibold text-[var(--fg)] underline underline-offset-4">
+            <a href="/api/auth/login?provider=github" className="font-semibold text-[var(--fg)] underline underline-offset-4">
               Sign in with your organization
             </a>
             .
           </p>
+          {gitlab && (
+            <a
+              href="/api/auth/login?provider=gitlab"
+              className="mt-4 inline-flex h-12 items-center gap-2.5 rounded-full border border-[var(--line)] bg-[var(--bg)] px-5 font-semibold transition hover:border-[var(--fg)]"
+            >
+              <GitLabIcon /> On GitLab? Continue with GitLab
+            </a>
+          )}
           {error && SIGN_IN_ERRORS[error] && (
             <p role="alert" className="mt-4 font-semibold text-vermilion">
               {SIGN_IN_ERRORS[error]}

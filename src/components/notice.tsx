@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { LogoMark } from "./brand";
 import type { AccessDenial } from "@/lib/data";
+import { getSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config";
 import { GitHubError } from "@/lib/github/client";
+import { providerName, type Provider } from "@/lib/provider";
 
-const DENIALS: Record<AccessDenial, { title: string; body: string; action?: { href: string; label: string } }> = {
+type Denial = { title: string; body: string; action?: { href: string; label: string } };
+
+const DENIALS: Record<AccessDenial, Denial> = {
   "needs-org-access": {
     title: "Connect your organization first",
     body: "You signed in for a personal wrap, which can't see organizations or private repos. Sign in again and grant organization access to open team dashboards.",
-    action: { href: "/api/auth/login", label: "Grant organization access" },
+    action: { href: "/api/auth/login?provider=github", label: "Grant organization access" },
   },
   "org-not-allowed": {
     title: "This organization isn't enabled here",
@@ -32,18 +36,37 @@ const DENIALS: Record<AccessDenial, { title: string; body: string; action?: { hr
   "lookup-off": {
     title: "Username lookups are off here",
     body: "This site only makes wraps for people who sign in. Sign in with GitHub to get yours.",
-    action: { href: "/api/auth/login?mode=personal", label: "Sign in for my wrap" },
+    action: { href: "/api/auth/login?provider=github&mode=personal", label: "Sign in for my wrap" },
   },
   "lookup-busy": {
     title: "Lots of people are unwrapping right now",
     body: "Username lookups share one GitHub allowance, and it needs a few minutes. Sign in instead and your wrap uses your own allowance: it's instant.",
-    action: { href: "/api/auth/login?mode=personal", label: "Sign in for my wrap" },
+    action: { href: "/api/auth/login?provider=github&mode=personal", label: "Sign in for my wrap" },
   },
   "not-in-project": {
     title: "Nothing on this project yet",
     body: "There are no commits, merged pull requests or reviews from this person in the project's repositories for that year.",
   },
 };
+
+/** Where GitLab differs: groups instead of organizations, and nothing to approve. */
+const GITLAB_DENIALS: Partial<Record<AccessDenial, Denial>> = {
+  "org-not-found": {
+    title: "We can't see that group",
+    body: "Check the group's path (subgroups too). GitLab only shows the groups you belong to, and public ones.",
+  },
+  "not-a-member": { title: "You're not a member of this group", body: "Only members can open its wraps and dashboard." },
+  "admins-only": {
+    title: "Group owners only",
+    body: "Teammates' wraps are limited to group owners on this deployment. You can see your own rank on the team dashboard and always open your own wrap; an owner can send you a share link for the rest.",
+  },
+  "user-not-found": { title: "No such GitLab user", body: "Check the username and try again." },
+};
+
+/** The signed-in person's provider; GitHub when there's no session (or it can't be read). */
+async function currentProvider(): Promise<Provider> {
+  return (await getSession().catch(() => null))?.provider ?? "github";
+}
 
 export function Notice({ title, body, action }: { title: string; body: string; action?: { href: string; label: string } }) {
   return (
@@ -74,26 +97,27 @@ function appAccessUrl(): string {
   return githubApp?.installUrl ?? `https://github.com/settings/connections/applications/${encodeURIComponent(githubClientId)}`;
 }
 
-export function DeniedNotice({ reason }: { reason: AccessDenial }) {
-  const denial = DENIALS[reason];
+export async function DeniedNotice({ reason }: { reason: AccessDenial }) {
+  const denial = ((await currentProvider()) === "gitlab" && GITLAB_DENIALS[reason]) || DENIALS[reason];
   const action = denial.action?.href === "github-app-access" ? { ...denial.action, href: appAccessUrl() } : denial.action;
   return <Notice {...denial} action={action} />;
 }
 
 export function GitHubErrorNotice({ error }: { error: GitHubError }) {
+  const name = providerName(error.provider);
   switch (error.kind) {
     case "unauthorized":
       return (
         <Notice
           title="Please sign in again"
-          body="GitHub no longer accepts your sign-in for Org Wrapped. That happens when it expires or when the app's access was removed in your GitHub settings. Signing in again fixes it."
-          action={{ href: "/api/auth/login", label: "Sign in with GitHub" }}
+          body={`${name} no longer accepts your sign-in for Org Wrapped. That happens when it expires or when the app's access was removed in your ${name} settings. Signing in again fixes it.`}
+          action={{ href: `/api/auth/login?provider=${error.provider}`, label: `Sign in with ${name}` }}
         />
       );
     case "rate-limited":
       return (
         <Notice
-          title="GitHub needs a breather"
+          title={`${name} needs a breather`}
           body={`The API rate limit was reached${error.resetAt ? `; it resets at ${error.resetAt.toUTCString().slice(17, 22)} UTC` : ""}. Wraps already opened stay cached, so try again shortly.`}
         />
       );
@@ -114,6 +138,6 @@ export function GitHubErrorNotice({ error }: { error: GitHubError }) {
     case "sso":
       return <Notice title="Single sign-on required" body={error.message} />;
     default:
-      return <Notice title="GitHub didn't answer as expected" body={error.message} />;
+      return <Notice title={`${name} didn't answer as expected`} body={error.message} />;
   }
 }

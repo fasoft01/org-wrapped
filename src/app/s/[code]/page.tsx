@@ -5,7 +5,7 @@ import { ShowdownLobby } from "@/components/showdown/showdown-lobby";
 import { ShowdownResults } from "@/components/showdown/showdown-results";
 import { RefreshSoon } from "@/components/showdown/showdown-live";
 import { Loader } from "@/components/loader";
-import { getSession } from "@/lib/auth/session";
+import { getGitHubSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config";
 import { hasEnded, isCode } from "@/lib/showdown/logic";
 import { liveResults, loadShowdown, revealResults } from "@/lib/showdown/service";
@@ -50,7 +50,7 @@ async function Showdown({ params }: { params: Promise<{ code: string }> }) {
   const loaded = await loadShowdown(code);
   if (!loaded) notFound();
   const { showdown, players, store } = loaded;
-  const session = await getSession();
+  const session = await getGitHubSession();
 
   if (!hasEnded(showdown)) {
     const live = await liveResults(showdown, players, store);

@@ -1,9 +1,10 @@
 import { connection, NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/auth/return-to";
 import { consumeOAuthState, startSession } from "@/lib/auth/session";
-import { ConfigError, getConfig } from "@/lib/config";
+import { ConfigError, getConfig, type GitLabConfig } from "@/lib/config";
 import { forgetSignInLists } from "@/lib/data";
 import { fetchViewer } from "@/lib/github/fetchers";
+import { fetchViewer as fetchGitLabViewer } from "@/lib/gitlab/fetchers";
 
 export async function GET(request: NextRequest) {
   await connection();
@@ -29,9 +30,14 @@ export async function GET(request: NextRequest) {
   if (!state && request.nextUrl.searchParams.get("setup_action")) {
     return NextResponse.redirect(new URL("/api/auth/login", origin));
   }
-  const { state: expected, next } = await consumeOAuthState();
+  const { state: expected, next, provider } = await consumeOAuthState();
   if (request.nextUrl.searchParams.get("error")) return fail("denied");
   if (!code || !state || !expected || state !== expected) return fail("state");
+
+  if (provider === "gitlab") {
+    if (!config.gitlab) return fail("gitlab-off");
+    return gitlabSignIn(config.gitlab, code, origin, next, fail);
+  }
 
   const response = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
@@ -61,8 +67,48 @@ export async function GET(request: NextRequest) {
     name: viewer.name,
     avatarUrl: viewer.avatarUrl,
     access,
+    provider: "github",
     clientId: config.githubClientId,
   });
   forgetSignInLists(viewer.login);
   return NextResponse.redirect(new URL(safeNext(next) ?? (access === "personal" ? "/me" : "/"), origin));
+}
+
+/** GitLab's half: its scopes are read-only, so every GitLab sign-in has organization (group) access. */
+async function gitlabSignIn(
+  gitlab: GitLabConfig,
+  code: string,
+  origin: string,
+  next: string | null,
+  fail: (reason: string) => NextResponse,
+): Promise<NextResponse> {
+  const response = await fetch(`${gitlab.url}/oauth/token`, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: gitlab.clientId,
+      client_secret: gitlab.clientSecret,
+      code,
+      grant_type: "authorization_code",
+      redirect_uri: `${origin}/api/auth/callback`,
+    }),
+    cache: "no-store",
+  }).catch(() => null);
+  const body = (await response?.json().catch(() => null)) as { access_token?: string } | null;
+  if (!response?.ok || !body?.access_token) return fail("exchange");
+
+  const viewer = await fetchGitLabViewer(body.access_token).catch(() => null);
+  if (!viewer) return fail("profile");
+
+  await startSession({
+    token: body.access_token,
+    login: viewer.login,
+    name: viewer.name,
+    avatarUrl: viewer.avatarUrl,
+    access: "org",
+    provider: "gitlab",
+    clientId: gitlab.clientId,
+  });
+  forgetSignInLists(viewer.login, "gitlab");
+  return NextResponse.redirect(new URL(safeNext(next) ?? "/", origin));
 }

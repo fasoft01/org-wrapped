@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { LogoMark } from "@/components/brand";
 import { InAppBrowserNote } from "@/components/in-app-browser";
 import { UsernameForm } from "@/components/landing/username-form";
-import { GitHubIcon } from "@/components/ui";
+import { GitHubIcon, GitLabIcon } from "@/components/ui";
 import { getConfig } from "@/lib/config";
 
 export const metadata = { title: "Get your wrap" };
@@ -21,7 +21,7 @@ export default function StartPage() {
 /** Reads the deployment's settings (is sign-in a GitHub App?) per request: the image is built without them. */
 async function Start() {
   await connection();
-  const app = getConfig().githubApp;
+  const { githubApp: app, gitlab } = getConfig();
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
       <Link href="/" className="flex items-center gap-2.5 self-start" aria-label="Org Wrapped home">
@@ -72,7 +72,7 @@ async function Start() {
           </ul>
           <div className="mt-auto flex flex-col gap-3">
             <a
-              href="/api/auth/login?mode=personal"
+              href="/api/auth/login?provider=github&mode=personal"
               className="inline-flex h-14 items-center justify-center gap-3 rounded-full bg-vermilion px-6 text-lg font-semibold text-white transition hover:-translate-y-0.5"
             >
               <GitHubIcon /> Sign in for my wrap
@@ -87,7 +87,7 @@ async function Start() {
             ) : (
               <>
                 <a
-                  href="/api/auth/login"
+                  href="/api/auth/login?provider=github"
                   className="inline-flex h-12 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg)] px-6 font-semibold transition hover:border-[var(--fg)]"
                 >
                   Sign in with my organization
@@ -97,12 +97,35 @@ async function Start() {
                 </p>
               </>
             )}
-            <a href="/api/auth/login?switch=1" className="text-center text-sm font-semibold underline underline-offset-4">
+            <a href="/api/auth/login?provider=github&switch=1" className="text-center text-sm font-semibold underline underline-offset-4">
               Use a different GitHub account (e.g. your work one)
             </a>
           </div>
         </section>
       </div>
+
+      {gitlab && (
+        <section
+          aria-labelledby="gitlab"
+          className="flex flex-col gap-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8"
+        >
+          <div>
+            <h2 id="gitlab" className="display text-3xl">
+              Work on GitLab?
+            </h2>
+            <p className="mt-1 text-[var(--muted)]">
+              Your wrap and your group&apos;s leaderboard from GitLab
+              {gitlab.url === "https://gitlab.com" ? "" : ` (${new URL(gitlab.url).host})`}. Read-only: it can never change anything.
+            </p>
+          </div>
+          <a
+            href="/api/auth/login?provider=gitlab"
+            className="inline-flex h-14 shrink-0 items-center justify-center gap-3 rounded-full bg-[var(--fg)] px-6 text-lg font-semibold text-[var(--bg)] transition hover:-translate-y-0.5"
+          >
+            <GitLabIcon /> Continue with GitLab
+          </a>
+        </section>
+      )}
 
       <p className="text-center text-sm text-[var(--muted)]">
         Just looking?{" "}

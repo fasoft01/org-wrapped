@@ -4,20 +4,18 @@ import { passGrants } from "./auth/team-pass";
 import { cached, forget, isCached } from "./cache";
 import { allow } from "./rate-limit";
 import { getConfig } from "./config";
+import * as GitHub from "./github/fetchers";
 import {
   type PublicOrg,
   fetchActivity,
-  fetchOrganization,
-  fetchOrgRepositories,
   fetchAppInstallations,
   fetchPublicOrgs,
-  fetchProjectActivity,
-  fetchTeamStats,
-  fetchViewer,
   type Organization,
   type TeamMemberStats,
   type Viewer,
 } from "./github/fetchers";
+import * as GitLab from "./gitlab/fetchers";
+import type { Provider } from "./provider";
 import { maskRows, type MaskFlags } from "./privacy";
 import { computeWrap, type Wrap } from "./wrap";
 import {
@@ -53,15 +51,44 @@ export class AccessError extends Error {
   }
 }
 
-/** The viewer's identity is the cache namespace: two viewers can see different private repos. */
-const ns = (session: Session) => session.login || "dev";
+/** What each provider can fetch. GitLab has no projects view yet: its groups show no projects. */
+const SOURCES = {
+  github: GitHub,
+  gitlab: {
+    fetchViewer: GitLab.fetchViewer,
+    fetchOrganization: GitLab.fetchOrganization,
+    fetchTeamStats: GitLab.fetchTeamStats,
+    fetchActivity: (token: string, login: string, year: number, org: { id: string; login: string } | null) =>
+      GitLab.fetchActivity(token, login, year, org),
+    fetchOrgRepositories: async (): Promise<OrgRepository[]> => [],
+    fetchProjectActivity: async (): Promise<ProjectActivity> => {
+      throw new AccessError("project-not-found");
+    },
+  },
+} satisfies Record<
+  Provider,
+  Pick<
+    typeof GitHub,
+    "fetchViewer" | "fetchOrganization" | "fetchTeamStats" | "fetchActivity" | "fetchOrgRepositories" | "fetchProjectActivity"
+  >
+>;
 
-const viewerKey = (login: string) => `${login || "dev"}:viewer`;
+const source = (session: Session) => SOURCES[session.provider];
+
+/**
+ * The viewer's identity is the cache namespace: two viewers can see different private repos. GitLab
+ * sign-ins get their own, so a GitLab and a GitHub account with one username never share an entry.
+ */
+const ns = (session: Session) => namespace(session.login, session.provider);
+const namespace = (login: string, provider: Provider) => (provider === "gitlab" ? `gitlab:${login}` : login || "dev");
+
+const viewerKey = (login: string, provider: Provider) => `${namespace(login, provider)}:viewer`;
 
 export async function getViewer(session: Session): Promise<Viewer> {
-  const viewer = await cached(viewerKey(session.login), 10 * MINUTE, () => fetchViewer(session.token));
+  const key = viewerKey(session.login, session.provider);
+  const viewer = await cached(key, 10 * MINUTE, () => source(session).fetchViewer(session.token));
   // No organizations usually means "not approved yet": don't keep that, so approving shows at once.
-  if (!viewer.organizations.length) forget(viewerKey(session.login));
+  if (!viewer.organizations.length) forget(key);
   return viewer;
 }
 
@@ -78,15 +105,15 @@ async function getAppInstallations(session: Session) {
 }
 
 /** Called on sign-in: a new token may reach organizations the cached lists don't have yet. */
-export function forgetSignInLists(login: string): void {
-  forget(viewerKey(login));
-  forget(installationsKey(login));
+export function forgetSignInLists(login: string, provider: Provider = "github"): void {
+  forget(viewerKey(login, provider));
+  if (provider === "github") forget(installationsKey(login));
 }
 
-/** Organizations the viewer belongs to that this deployment allows. */
+/** Organizations (GitLab: groups) the viewer belongs to that this deployment allows. */
 export async function getViewerOrgs(session: Session) {
   const { allowedOrgs, githubApp } = getConfig();
-  const orgs = githubApp ? await getAppInstallations(session) : (await getViewer(session)).organizations;
+  const orgs = githubApp && session.provider === "github" ? await getAppInstallations(session) : (await getViewer(session)).organizations;
   return orgs.filter((o) => !allowedOrgs || allowedOrgs.includes(o.login.toLowerCase()));
 }
 
@@ -114,7 +141,7 @@ export async function getOrgAccess(session: Session, orgLogin: string): Promise<
 
   const [viewer, org] = await Promise.all([
     getViewer(session),
-    cached(orgKey(session, orgLogin), 10 * MINUTE, () => fetchOrganization(session.token, orgLogin)),
+    cached(orgKey(session, orgLogin), 10 * MINUTE, () => source(session).fetchOrganization(session.token, orgLogin)),
   ]);
   if (!org) {
     // Not kept: "can't see it" usually means "not approved yet", and approving should work at once.
@@ -127,8 +154,8 @@ export async function getOrgAccess(session: Session, orgLogin: string): Promise<
   const everyone = config.dashboardAccess === "members";
   if (isAdmin || everyone) return { org, viewer, isAdmin, canSeeTeam: true, canShare: isAdmin && !everyone, pass: null };
 
-  const kept = await readTeamPass(org.login);
-  const forViewer = passGrants(kept, org.login, viewer.login);
+  const kept = await readTeamPass(org.login, session.provider);
+  const forViewer = passGrants(kept, org.login, viewer.login, session.provider);
   const pass = kept && { by: kept.by, to: kept.to, expiresAt: kept.expiresAt, forViewer };
   return { org, viewer, isAdmin, canSeeTeam: forViewer, canShare: false, pass };
 }
@@ -144,7 +171,7 @@ export async function getTeam(
 ): Promise<{ access: OrgAccess; members: (TeamMemberStats & MaskFlags)[] }> {
   const access = await getOrgAccess(session, orgLogin);
   const members = await cached(`${ns(session)}:team:${access.org.login.toLowerCase()}:${year}`, 15 * MINUTE, () =>
-    fetchTeamStats(session.token, access.org, year),
+    source(session).fetchTeamStats(session.token, access.org, year),
   );
   return { access, members: maskRows(members, access.viewer.login, access.canSeeTeam) };
 }
@@ -173,7 +200,7 @@ export async function getWrap(
   const key = `${ns(session)}:wrap:${orgLogin?.toLowerCase() ?? "*"}:${login.toLowerCase()}:${year}`;
   const { schedule, branches } = getConfig();
   const raw = await cached(key, 15 * MINUTE, () =>
-    fetchActivity(session.token, login, year, access ? { id: access.org.id, login: access.org.login } : null, branches),
+    source(session).fetchActivity(session.token, login, year, access ? { id: access.org.id, login: access.org.login } : null, branches),
   );
   if (!raw) throw new AccessError("user-not-found");
 
@@ -190,7 +217,7 @@ export async function getProjects(
 ): Promise<{ access: OrgAccess; repos: OrgRepository[]; projects: ProjectGroup[] }> {
   const access = await getOrgAccess(session, orgLogin);
   const repos = await cached(`${ns(session)}:repos:${access.org.login.toLowerCase()}:${year}`, 15 * MINUTE, () =>
-    fetchOrgRepositories(session.token, access.org.login, year),
+    source(session).fetchOrgRepositories(session.token, access.org.login, year),
   );
   return { access, repos, projects: groupRepositories(repos) };
 }
@@ -203,7 +230,7 @@ async function loadProject(session: Session, orgLogin: string, slug: string, rep
   const activity: ProjectActivity = await cached(
     `${ns(session)}:project:${access.org.login.toLowerCase()}:${year}:${project.repos.join(",").toLowerCase()}`,
     15 * MINUTE,
-    () => fetchProjectActivity(session.token, access.org.login, project, year, branches),
+    () => source(session).fetchProjectActivity(session.token, access.org.login, project, year, branches),
   );
   return { access, project, activity };
 }
@@ -315,6 +342,8 @@ export function getFeatured(): string[] {
 
 /** Organizations to invite a personally signed-in person to see their rank in. Never fails a page. */
 export async function getTeamInvite(session: Session): Promise<PublicOrg[]> {
+  // Public organizations are a GitHub lookup; GitLab sign-ins already see their groups.
+  if (session.provider !== "github") return [];
   const { allowedOrgs } = getConfig();
   const viewer = await getViewer(session).catch(() => null);
   if (!viewer) return [];

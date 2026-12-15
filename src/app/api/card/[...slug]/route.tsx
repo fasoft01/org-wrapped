@@ -7,7 +7,8 @@ import { AccessError, getPublicWrap, getViewer, getWrap } from "@/lib/data";
 import { visitorId } from "@/lib/visitor";
 import { DEMO_AVATAR_DATA_URL, demoActivity } from "@/lib/demo";
 import { GitHubError } from "@/lib/github/client";
-import { isValidLogin, parseYear } from "@/lib/github/validate";
+import { upstreamAvatar } from "@/lib/avatar";
+import { isValidLogin, isValidName, parseYear } from "@/lib/github/validate";
 import { ShareCard } from "@/lib/share-card/designs";
 import { VersusCard } from "@/lib/share-card/versus";
 import { ShowdownInviteCard, ShowdownPodiumCard } from "@/lib/share-card/showdown";
@@ -53,7 +54,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/c
       if (slug.length === 1 && slug[0] === "me") {
         const viewer = await getViewer(session);
         wrap = (await getWrap(session, null, viewer.login, year)).wrap;
-      } else if (slug.length === 2 && isValidLogin(slug[0]) && isValidLogin(slug[1])) {
+      } else if (slug.length === 2 && isValidName(slug[0], session.provider, "org") && isValidName(slug[1], session.provider, "user")) {
         wrap = (await getWrap(session, slug[0], slug[1], year)).wrap;
       } else {
         return new Response("Not found.", { status: 404 });
@@ -65,6 +66,8 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/c
     }
   }
 
+  // GitLab avatars reach the browser through /api/avatar; the card fetches the original itself.
+  wrap = { ...wrap, user: { ...wrap.user, avatarUrl: upstreamAvatar(wrap.user.avatarUrl) } };
   const { style, color } = parseCardOptions(request.nextUrl.searchParams);
   return new ImageResponse(<ShareCard wrap={wrap} style={style} color={color} />, {
     width: 1080,

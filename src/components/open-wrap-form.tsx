@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { isValidName } from "@/lib/github/validate";
+import { providerName, type Provider } from "@/lib/provider";
 
-const LOGIN = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
-
-/** "Open a teammate's wrap": pick an org, type a username, go. */
-export function OpenWrapForm({ orgs }: { orgs: string[] }) {
+/** "Open a teammate's wrap": pick an org (GitLab: a group), type a username, go. */
+export function OpenWrapForm({ orgs, provider = "github" }: { orgs: string[]; provider?: Provider }) {
+  const site = providerName(provider);
   const router = useRouter();
   const [org, setOrg] = useState(orgs[0] ?? "");
   const [login, setLogin] = useState("");
@@ -15,8 +16,8 @@ export function OpenWrapForm({ orgs }: { orgs: string[] }) {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const name = login.trim().replace(/^@/, "");
-    if (!LOGIN.test(name)) {
-      setError("That doesn't look like a GitHub username.");
+    if (!isValidName(name, provider, "user")) {
+      setError(`That doesn't look like a ${site} username.`);
       return;
     }
     setError("");
@@ -28,7 +29,7 @@ export function OpenWrapForm({ orgs }: { orgs: string[] }) {
       <div className="flex flex-col gap-3 sm:flex-row">
         {orgs.length > 1 && (
           <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Organization
+            {provider === "gitlab" ? "Group" : "Organization"}
             <select
               value={org}
               onChange={(e) => setOrg(e.target.value)}
@@ -41,7 +42,7 @@ export function OpenWrapForm({ orgs }: { orgs: string[] }) {
           </label>
         )}
         <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium">
-          GitHub username
+          {site} username
           <input
             value={login}
             onChange={(e) => setLogin(e.target.value)}

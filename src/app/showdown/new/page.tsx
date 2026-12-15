@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ShowdownForm } from "@/components/showdown/showdown-form";
-import { getSession } from "@/lib/auth/session";
+import { getGitHubSession } from "@/lib/auth/session";
 import { signInPath } from "@/lib/auth/return-to";
 import { showdownStore } from "@/lib/showdown/store";
 
@@ -38,12 +38,12 @@ async function Start({ searchParams }: { searchParams: Promise<Record<string, st
   await connection();
   const { name, mode, visibility } = await searchParams;
   if (!showdownStore()) return <p className="text-paper/75">Showdowns aren&apos;t switched on here yet.</p>;
-  const session = await getSession();
+  const session = await getGitHubSession();
   if (!session) {
     return (
       <div className="flex flex-col items-start gap-3">
         <a
-          href={signInPath("/showdown/new", "personal")}
+          href={signInPath("/showdown/new", "personal", false, "github")}
           className="inline-flex h-14 items-center rounded-full bg-vermilion px-8 text-lg font-bold text-white"
         >
           Sign in with GitHub to start →

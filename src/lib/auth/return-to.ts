@@ -12,12 +12,16 @@ export function safeNext(value: string | null | undefined): string | null {
 
 export type SignInMode = "personal" | "org";
 
+type SignInProvider = "github" | "gitlab";
+
 /**
  * The sign-in link that brings someone back to `next`. `reauth` marks a quiet
- * re-sign-in after GitHub stopped accepting the saved one.
+ * re-sign-in after GitHub stopped accepting the saved one. Without `provider`, sign-in goes back to
+ * whichever provider this browser last used.
  */
-export function signInPath(next: string, mode: SignInMode, reauth = false): string {
+export function signInPath(next: string, mode: SignInMode, reauth = false, provider?: SignInProvider): string {
   const params = new URLSearchParams();
+  if (provider) params.set("provider", provider);
   if (mode === "personal") params.set("mode", "personal");
   const safe = safeNext(next);
   if (safe) params.set("next", safe);

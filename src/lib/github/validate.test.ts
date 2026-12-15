@@ -30,3 +30,26 @@ describe("parseYear and yearRange", () => {
     expect(yearRange(2025, now).toDate).toBe("2025-12-31");
   });
 });
+
+describe("GitLab names", async () => {
+  const { addressToGroup, groupToAddress, isValidName } = await import("./validate");
+
+  it("accept GitLab usernames GitHub would refuse", () => {
+    for (const name of ["ada.lovelace", "ada_l", "_ada", "a.b-c_d"]) expect(isValidName(name, "gitlab", "user")).toBe(true);
+    for (const name of ["ada.lovelace", "ada_l"]) expect(isValidName(name, "github", "user")).toBe(false);
+  });
+
+  it("refuse what GitLab does, and anything that could change an address", () => {
+    for (const name of ["", ".ada", "-ada", "ada.", "repo.git", "x.atom", "ada/x", "a b", "ada?x", "ada~x"]) {
+      expect(isValidName(name, "gitlab", "user")).toBe(false);
+    }
+  });
+
+  it("take subgroups as one address segment and turn them back into GitLab paths", () => {
+    expect(isValidName("acme~platform~api", "gitlab", "org")).toBe(true);
+    expect(isValidName("acme~~x", "gitlab", "org")).toBe(false);
+    expect(isValidName("acme/platform", "gitlab", "org")).toBe(false);
+    expect(groupToAddress("acme/platform")).toBe("acme~platform");
+    expect(addressToGroup("acme~platform")).toBe("acme/platform");
+  });
+});

@@ -15,7 +15,8 @@ import { projectPath } from "@/lib/wrap/projects";
 import { ProjectsPanel } from "@/components/dashboard/projects-panel";
 import { ShareDashboard } from "@/components/dashboard/share-dashboard";
 import type { TeamMemberStats } from "@/lib/github/fetchers";
-import { isValidLogin, parseYear } from "@/lib/github/validate";
+import { isValidName, parseYear } from "@/lib/github/validate";
+import { changeName } from "@/lib/provider";
 import { guarded } from "@/lib/guard";
 import { signInPath } from "@/lib/auth/return-to";
 import { DeniedNotice } from "@/components/notice";
@@ -42,7 +43,7 @@ async function Dashboard({ org, yearParam }: { org: string; yearParam: string | 
   const path = `/org/${encodeURIComponent(org)}?year=${year}`;
   const session = await getSession();
   if (!session) redirect(signInPath(path, "org"));
-  if (!isValidLogin(org)) return <DeniedNotice reason="org-not-found" />;
+  if (!isValidName(org, session.provider, "org")) return <DeniedNotice reason="org-not-found" />;
   return guarded(() => DashboardBody({ session, org, year }), { path, mode: "org" });
 }
 
@@ -52,6 +53,8 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
   const sum = (key: keyof TeamMemberStats) => members.reduce((s, m) => s + (m[key] as number), 0);
   const teamMonths = Array.from({ length: 12 }, (_, i) => members.reduce((s, m) => s + m.months[i], 0));
   const active = members.filter((m) => m.commits + m.pullRequests + m.reviews > 0);
+  const changes = changeName(session.provider, true);
+  const gitlab = session.provider === "gitlab";
 
   return (
     <>
@@ -80,8 +83,8 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
 
         <section aria-label="Team totals" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Kpi value={sum("commits")} label="commits" className="bg-vermilion text-white" />
-          <Kpi value={sum("mergedPullRequests")} label="pull requests merged" className="bg-sun text-ink" />
-          <Kpi value={sum("reviewedForOthers")} label="pull requests reviewed" className="bg-cobalt text-white" />
+          <Kpi value={sum("mergedPullRequests")} label={`${changes} merged`} className="bg-sun text-ink" />
+          <Kpi value={sum("reviewedForOthers")} label={`${changes} reviewed`} className="bg-cobalt text-white" />
           <Kpi value={sum("activeDays")} label="person-days of work" className="bg-ink text-paper dark:bg-paper dark:text-ink" />
         </section>
 
@@ -93,7 +96,8 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
             <div>
               <h2 className="display text-2xl">Work waiting to land</h2>
               <p className="text-sm text-[var(--muted)]">
-                Pull requests that haven&apos;t merged yet. Unmerged work is invisible work: help it over the line.
+                {gitlab ? "Merge requests" : "Pull requests"} that haven&apos;t merged yet. Unmerged work is invisible work: help it over
+                the line.
               </p>
             </div>
             <div className="flex gap-6">
@@ -109,9 +113,12 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
           </section>
         )}
 
-        <Suspense fallback={<ProjectsSkeleton />}>
-          <Projects session={session} org={o.login} year={year} />
-        </Suspense>
+        {/* Projects are read from GitHub repositories; GitLab groups don't have that view yet. */}
+        {!gitlab && (
+          <Suspense fallback={<ProjectsSkeleton />}>
+            <Projects session={session} org={o.login} year={year} />
+          </Suspense>
+        )}
 
         <section className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
           <div className="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
@@ -123,14 +130,21 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
         </section>
 
         <section className="mt-4">
-          <Leaderboard rows={members} org={o.login} year={year} canOpen={access.canSeeTeam} shareScope={o.name ?? o.login} />
+          <Leaderboard
+            rows={members}
+            org={o.login}
+            year={year}
+            canOpen={access.canSeeTeam}
+            shareScope={o.name ?? o.login}
+            provider={session.provider}
+          />
         </section>
 
         {access.canSeeTeam && (
           <section className="mt-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
             <h2 className="display text-3xl">Unwrap anyone</h2>
             <p className="mt-1 mb-5 text-[var(--muted)]">Outside collaborators too, as long as they worked in {o.login}.</p>
-            <OpenWrapForm orgs={[o.login]} />
+            <OpenWrapForm orgs={[o.login]} provider={session.provider} />
           </section>
         )}
 
@@ -143,6 +157,7 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
             </p>
             <ShareDashboard
               org={o.login}
+              provider={session.provider}
               members={o.members
                 .filter((m) => m.login.toLowerCase() !== access.viewer.login.toLowerCase())
                 .map((m) => ({ login: m.login, name: m.name }))}
@@ -151,7 +166,9 @@ async function DashboardBody({ session, org, year }: { session: Session; org: st
         )}
 
         <p className="mt-6 text-sm text-[var(--muted)]">
-          Counts come from GitHub&apos;s contribution data for {o.login} in {year}. Contributions to repos you can&apos;t see are left out.
+          {gitlab
+            ? `Counts come from GitLab activity in ${o.name ?? o.login} and its subgroups in ${year}. Projects you can't see are left out.`
+            : `Counts come from GitHub's contribution data for ${o.login} in ${year}. Contributions to repos you can't see are left out.`}{" "}
           Refreshed every 15 minutes.
         </p>
       </main>

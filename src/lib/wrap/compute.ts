@@ -1,5 +1,6 @@
 import { DEFAULT_BRANCH_NAMES, isProductionBranch, type BranchNames } from "./branches";
 import { classifyCommit } from "./commits";
+import { providerWords } from "../provider";
 import { awardNicknames } from "./nicknames";
 import {
   daysBetween,
@@ -16,6 +17,7 @@ import {
   DEFAULT_SCHEDULE,
   type CalendarDay,
   type CommitKind,
+  type Nickname,
   type Project,
   type RawActivity,
   type RawCommit,
@@ -56,6 +58,7 @@ export function computeWrap(raw: RawActivity, options: { schedule?: WorkSchedule
   const stats: Omit<Wrap, "nickname" | "badges"> = {
     user: raw.user,
     year: raw.year,
+    provider: raw.provider ?? "github",
     organization: raw.organization,
     project: raw.project ?? null,
     truncated: raw.truncated,
@@ -76,7 +79,14 @@ export function computeWrap(raw: RawActivity, options: { schedule?: WorkSchedule
     unmerged: unmergedStats(raw, options.today),
   };
 
-  return { ...stats, ...awardNicknames(stats) };
+  const { nickname, badges } = awardNicknames(stats);
+  // Nicknames are written in GitHub's words; a GitLab year gets GitLab's.
+  const local = (n: Nickname): Nickname => ({
+    ...n,
+    title: providerWords(n.title, stats.provider),
+    blurb: providerWords(n.blurb, stats.provider),
+  });
+  return { ...stats, nickname: local(nickname), badges: badges.map(local) };
 }
 
 function timeOfDay(commits: RawCommit[], schedule: WorkSchedule): Wrap["time"] {

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { signInHint, type Provider } from "@/lib/provider";
 
 /**
  * Sends someone the link to their own wrap. The link only opens for them (after they sign in with
- * GitHub) or for people with team access, so it is safe to forward. Email goes through the sender's
+ * GitHub or GitLab) or for people with team access, so it is safe to forward. Email goes through the sender's
  * own mail app: no mail server, nothing stored.
  */
 export function ShareWrap({
@@ -13,15 +14,17 @@ export function ShareWrap({
   email,
   subject,
   intro,
+  provider = "github",
 }: {
   /** Path of the wrap, e.g. /org/acme/ada?year=2026. */
   path: string;
   name: string;
-  /** Their public GitHub email, when they have one. */
+  /** Their public email, when they have one. */
   email?: string | null;
   subject: string;
   /** First sentence of the message, before the link. */
   intro: string;
+  provider?: Provider;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -45,7 +48,7 @@ export function ShareWrap({
   const mailto = () =>
     `mailto:${email ? encodeURIComponent(email) : ""}?${new URLSearchParams({
       subject,
-      body: `Hi ${first},\n\n${intro}\n\n${url()}\n\nOpen it and sign in with GitHub, choosing organization access. Only you can see it.\n`,
+      body: `Hi ${first},\n\n${intro}\n\n${url()}\n\nOpen it and ${signInHint(provider)}. Only you can see it.\n`,
     })
       .toString()
       .replace(/\+/g, "%20")}`;
