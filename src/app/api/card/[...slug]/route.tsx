@@ -10,6 +10,8 @@ import { GitHubError } from "@/lib/github/client";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { ShareCard } from "@/lib/share-card/designs";
 import { VersusCard } from "@/lib/share-card/versus";
+import { ShowdownInviteCard, ShowdownPodiumCard } from "@/lib/share-card/showdown";
+import { loadShowdown, revealResults } from "@/lib/showdown/service";
 import { getConfig } from "@/lib/config";
 import { parseCardOptions } from "@/lib/share-card/options";
 import { computeWrap, type Wrap } from "@/lib/wrap";
@@ -21,6 +23,7 @@ import { computeWrap, type Wrap } from "@/lib/wrap";
  *   /api/card/u/<login>?year=2026   (public lookup, no sign-in)
  *   /api/card/{org}/{login}?year=2026
  *   /api/card/vs/<a>/<b>?year=2026   (head to head, public lookups, no sign-in)
+ *   /api/card/showdown/<code>        (the invite before the reveal, the podium after)
  * Any of them takes ?style=poster|bento|terminal&color=vermilion|cobalt|sun|pink|ink.
  * Same access rules as the wrap pages.
  */
@@ -29,6 +32,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/c
   const year = parseYear(request.nextUrl.searchParams.get("year") ?? undefined);
 
   if (slug.length === 3 && slug[0] === "vs") return versusCard(request, slug[1], slug[2], year);
+  if (slug.length === 2 && slug[0] === "showdown") return showdownCard(request, slug[1].toUpperCase());
 
   let wrap: Wrap;
   if (slug.length === 1 && slug[0] === "demo") {
@@ -94,6 +98,30 @@ async function versusCard(request: NextRequest, a: string, b: string, year: numb
       // Public data only, so link previews and caches may keep it.
       "Cache-Control": "public, max-age=900",
       "Content-Disposition": `inline; filename="${left.user.login}-vs-${right.user.login}-${year}.png"`,
+    },
+  });
+}
+
+/** A showdown's card: the invite while it runs, the podium once the results are in. */
+async function showdownCard(request: NextRequest, code: string): Promise<Response> {
+  const loaded = await loadShowdown(code);
+  if (!loaded) return new Response("Not found.", { status: 404 });
+  const { showdown, players, store } = loaded;
+  const results = Date.now() >= showdown.endsAt ? await revealResults(showdown, players, store) : null;
+  const site = new URL(getConfig().baseUrl ?? request.nextUrl.origin).host;
+  const card = results ? (
+    <ShowdownPodiumCard showdown={showdown} results={results} site={site} />
+  ) : (
+    <ShowdownInviteCard showdown={showdown} players={players} site={site} />
+  );
+  return new ImageResponse(card, {
+    width: 1080,
+    height: 1350,
+    fonts: await loadFonts(),
+    headers: {
+      // The invite changes as people join; the podium never changes once it's out.
+      "Cache-Control": results ? "public, max-age=86400" : "public, max-age=120",
+      "Content-Disposition": `inline; filename="showdown-${code}.png"`,
     },
   });
 }
