@@ -3,14 +3,28 @@ import { Suspense } from "react";
 import { Loader } from "@/components/loader";
 import { DeniedNotice } from "@/components/notice";
 import { VersusBoard } from "@/components/versus-board";
+import { getConfig } from "@/lib/config";
 import { getPublicWrap } from "@/lib/data";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
 import { visitorId } from "@/lib/visitor";
 
-export async function generateMetadata({ params }: PageProps<"/vs/[a]/[b]">) {
-  const { a, b } = await params;
-  return { title: `@${decodeURIComponent(a)} vs @${decodeURIComponent(b)}` };
+export async function generateMetadata({ params, searchParams }: PageProps<"/vs/[a]/[b]">) {
+  const [{ a, b }, { year }] = await Promise.all([params, searchParams]);
+  const [left, right] = [decodeURIComponent(a), decodeURIComponent(b)];
+  const title = `@${left} vs @${right}`;
+  if (!isValidLogin(left) || !isValidLogin(right)) return { title };
+  // A pasted link previews as the match-up card (WhatsApp, X, Slack...). Previews need an absolute URL.
+  const base = getConfig().baseUrl;
+  const query = typeof year === "string" ? `?year=${encodeURIComponent(year)}` : "";
+  const image = base ? { url: `${base}/api/card/vs/${left}/${right}${query}`, width: 1080, height: 1350 } : undefined;
+  const description = `Head to head on GitHub: who had the bigger year? Compare yourself with anyone.`;
+  return {
+    title,
+    description,
+    openGraph: { title, description, images: image ? [image] : undefined },
+    twitter: { card: "summary_large_image" as const, title, description, images: image ? [image.url] : undefined },
+  };
 }
 
 const STEPS = ["Reading both years…", "Counting commits…", "Comparing streaks…", "Calling the winner…"];

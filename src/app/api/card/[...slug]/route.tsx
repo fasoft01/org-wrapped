@@ -9,6 +9,8 @@ import { DEMO_AVATAR_DATA_URL, demoActivity } from "@/lib/demo";
 import { GitHubError } from "@/lib/github/client";
 import { isValidLogin, parseYear } from "@/lib/github/validate";
 import { ShareCard } from "@/lib/share-card/designs";
+import { VersusCard } from "@/lib/share-card/versus";
+import { getConfig } from "@/lib/config";
 import { parseCardOptions } from "@/lib/share-card/options";
 import { computeWrap, type Wrap } from "@/lib/wrap";
 
@@ -18,12 +20,15 @@ import { computeWrap, type Wrap } from "@/lib/wrap";
  *   /api/card/me?year=2026
  *   /api/card/u/<login>?year=2026   (public lookup, no sign-in)
  *   /api/card/{org}/{login}?year=2026
+ *   /api/card/vs/<a>/<b>?year=2026   (head to head, public lookups, no sign-in)
  * Any of them takes ?style=poster|bento|terminal&color=vermilion|cobalt|sun|pink|ink.
  * Same access rules as the wrap pages.
  */
 export async function GET(request: NextRequest, { params }: RouteContext<"/api/card/[...slug]">) {
   const { slug } = await params;
   const year = parseYear(request.nextUrl.searchParams.get("year") ?? undefined);
+
+  if (slug.length === 3 && slug[0] === "vs") return versusCard(request, slug[1], slug[2], year);
 
   let wrap: Wrap;
   if (slug.length === 1 && slug[0] === "demo") {
@@ -64,6 +69,31 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/c
     headers: {
       "Cache-Control": "private, max-age=900",
       "Content-Disposition": `attachment; filename="${wrap.user.login}-${wrap.year}-wrapped.png"`,
+    },
+  });
+}
+
+/** The head-to-head card, from both people's public years (the same lookups as the /vs page). */
+async function versusCard(request: NextRequest, a: string, b: string, year: number): Promise<Response> {
+  if (!isValidLogin(a) || !isValidLogin(b) || a.toLowerCase() === b.toLowerCase()) return new Response("Not found.", { status: 404 });
+  let left: Wrap, right: Wrap;
+  try {
+    const visitor = await visitorId();
+    [left, right] = await Promise.all([getPublicWrap(a, year, visitor), getPublicWrap(b, year, visitor)]);
+  } catch (error) {
+    if (error instanceof AccessError) return new Response(error.reason, { status: error.reason === "user-not-found" ? 404 : 429 });
+    if (error instanceof GitHubError) return new Response(error.message, { status: 502 });
+    throw error;
+  }
+  const site = new URL(getConfig().baseUrl ?? request.nextUrl.origin).host;
+  return new ImageResponse(<VersusCard left={left} right={right} site={site} />, {
+    width: 1080,
+    height: 1350,
+    fonts: await loadFonts(),
+    headers: {
+      // Public data only, so link previews and caches may keep it.
+      "Cache-Control": "public, max-age=900",
+      "Content-Disposition": `inline; filename="${left.user.login}-vs-${right.user.login}-${year}.png"`,
     },
   });
 }

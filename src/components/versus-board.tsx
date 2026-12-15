@@ -2,8 +2,8 @@ import Link from "next/link";
 import type { Wrap } from "@/lib/wrap";
 import { barSplit, compareWraps, type VersusRow } from "@/lib/wrap/versus";
 import { LogoMark } from "./brand";
-import { CopyLink } from "./copy-link";
 import { VersusForm } from "./versus-form";
+import { VersusShare } from "./versus-share";
 import { TrackWrapStart } from "./live/track-wrap-start";
 
 const fmt = (r: VersusRow, v: number) => (r.unit === "percent" ? `${v}%` : v.toLocaleString("en"));
@@ -96,8 +96,13 @@ export function VersusBoard({ left, right, year }: { left: Wrap; right: Wrap; ye
         />
       )}
 
+      <VersusShare
+        imageHref={`/api/card/vs/${left.user.login}/${right.user.login}?year=${year}`}
+        fileName={`${left.user.login}-vs-${right.user.login}-${year}`}
+        text={`${verdict} on GitHub in ${year}. Who'd win against you?`}
+      />
+
       <section className="flex flex-col items-center gap-3 text-center">
-        <CopyLink label="Copy the link to this match-up" />
         <p className="max-w-lg text-sm text-paper/60">
           Public GitHub activity for {year}. Only contributions, streak and active days are scored: they count private work once someone
           shows it on their profile. Commits, PRs, reviews and stars only see public repos, so they&apos;re shown, not scored.

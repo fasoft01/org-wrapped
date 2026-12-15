@@ -25,7 +25,7 @@ function readableOn(hex: string): string {
  * renderer paints every semi-transparent element on its own full-size layer, which made cards with
  * hundreds of faded squares take seconds to draw.
  */
-function mix(fg: string, bg: string, alpha: number): string {
+export function mix(fg: string, bg: string, alpha: number): string {
   const hex = /^#[0-9a-f]{6}$/i;
   if (!hex.test(fg) || !hex.test(bg)) return fg;
   const channel = (i: number) =>
@@ -37,7 +37,7 @@ function mix(fg: string, bg: string, alpha: number): string {
 const clock = (h: number | null) => (h === null ? "–" : `${String(h).padStart(2, "0")}:00`);
 
 /** GitHub avatars take a size parameter; inline data URLs are used as they are. */
-function avatarAt(url: string, size: number): string {
+export function avatarAt(url: string, size: number): string {
   if (url.startsWith("data:")) return url;
   return `${url}${url.includes("?") ? "&" : "?"}s=${size}`;
 }
