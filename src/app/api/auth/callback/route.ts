@@ -2,6 +2,7 @@ import { connection, NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/auth/return-to";
 import { consumeOAuthState, startSession } from "@/lib/auth/session";
 import { ConfigError, getConfig } from "@/lib/config";
+import { forgetInstallations } from "@/lib/data";
 import { fetchViewer } from "@/lib/github/fetchers";
 
 export async function GET(request: NextRequest) {
@@ -22,6 +23,12 @@ export async function GET(request: NextRequest) {
 
   const code = request.nextUrl.searchParams.get("code");
   const state = request.nextUrl.searchParams.get("state");
+  // Back from installing the GitHub App (or changing its repositories): GitHub sends a code but no
+  // state we issued, so it can't be trusted as a sign-in. Start a real one; GitHub approves it
+  // without a prompt, and the fresh token sees the new installation.
+  if (!state && request.nextUrl.searchParams.get("setup_action")) {
+    return NextResponse.redirect(new URL("/api/auth/login", origin));
+  }
   const { state: expected, next } = await consumeOAuthState();
   if (request.nextUrl.searchParams.get("error")) return fail("denied");
   if (!code || !state || !expected || state !== expected) return fail("state");
@@ -48,6 +55,14 @@ export async function GET(request: NextRequest) {
   // A GitHub App has no scopes: it reaches whatever organizations installed it, so every sign-in is "org".
   const access = config.githubApp || (granted.includes("repo") && granted.includes("read:org")) ? "org" : "personal";
 
-  await startSession({ token: body.access_token, login: viewer.login, name: viewer.name, avatarUrl: viewer.avatarUrl, access });
+  await startSession({
+    token: body.access_token,
+    login: viewer.login,
+    name: viewer.name,
+    avatarUrl: viewer.avatarUrl,
+    access,
+    clientId: config.githubClientId,
+  });
+  forgetInstallations(viewer.login);
   return NextResponse.redirect(new URL(safeNext(next) ?? (access === "personal" ? "/me" : "/"), origin));
 }

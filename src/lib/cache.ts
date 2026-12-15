@@ -40,6 +40,11 @@ export async function cached<T>(key: string, ttlMs: number, load: () => Promise<
   return value;
 }
 
+/** Drops `key`, so the next read loads it again. */
+export function forget(key: string): void {
+  store.delete(key);
+}
+
 /** Whether `key` holds a fresh entry, without loading anything. */
 export function isCached(key: string): boolean {
   const hit = store.get(key);

@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { getConfig } from "../config";
-import { seal, unseal, type SessionData } from "./seal";
+import { issuedByCurrentClient, seal, unseal, type SessionData } from "./seal";
 import { passCookieName, unsealPass, type TeamPass } from "./team-pass";
 
 export const SESSION_COOKIE = "ow_session";
@@ -34,7 +34,7 @@ export async function getSession(): Promise<Session | null> {
   const config = getConfig();
   if (value) {
     const data = await unseal(value, config.sessionSecret);
-    if (data) return { ...data, isDevToken: false };
+    if (data && issuedByCurrentClient(data, config.githubClientId, !!config.githubApp)) return { ...data, isDevToken: false };
   }
   if (config.devToken) {
     return { token: config.devToken, login: "", name: "Development token", avatarUrl: "", access: "org", isDevToken: true };

@@ -17,6 +17,8 @@ export interface SessionData {
   name: string | null;
   avatarUrl: string;
   access: AccessLevel;
+  /** The GitHub client (OAuth app or GitHub App) that issued the token. Missing on older cookies. */
+  clientId?: string;
 }
 
 const ALG = "dir";
@@ -47,12 +49,29 @@ export async function unseal(value: string, secret: string): Promise<SessionData
       keyManagementAlgorithms: [ALG],
       contentEncryptionAlgorithms: [ENC],
     });
-    const { token, login, name, avatarUrl, access } = payload as Partial<SessionData>;
+    const { token, login, name, avatarUrl, access, clientId } = payload as Partial<SessionData>;
     if (typeof token !== "string" || typeof login !== "string" || typeof avatarUrl !== "string") return null;
-    return { token, login, name: typeof name === "string" ? name : null, avatarUrl, access: access === "personal" ? "personal" : "org" };
+    return {
+      token,
+      login,
+      name: typeof name === "string" ? name : null,
+      avatarUrl,
+      access: access === "personal" ? "personal" : "org",
+      ...(typeof clientId === "string" ? { clientId } : {}),
+    };
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether a session's token came from the client this deployment signs in with now. After a switch
+ * (say, from the OAuth app to the GitHub App) older tokens carry the old client's access, so they
+ * must sign in again. Cookies from before sessions recorded their client only pass in OAuth mode,
+ * the only mode that existed then.
+ */
+export function issuedByCurrentClient(data: SessionData, clientId: string, isGitHubApp: boolean): boolean {
+  return data.clientId ? data.clientId === clientId : !isGitHubApp;
 }
 
 /** Random value for the OAuth `state` parameter (CSRF protection). */

@@ -1,7 +1,7 @@
 import "server-only";
 import { readTeamPass, type Session } from "./auth/session";
 import { passGrants } from "./auth/team-pass";
-import { cached, isCached } from "./cache";
+import { cached, forget, isCached } from "./cache";
 import { allow } from "./rate-limit";
 import { getConfig } from "./config";
 import {
@@ -60,12 +60,27 @@ export function getViewer(session: Session): Promise<Viewer> {
   return cached(`${ns(session)}:viewer`, 10 * MINUTE, () => fetchViewer(session.token));
 }
 
+const installationsKey = (login: string) => `${login || "dev"}:installations`;
+
+/**
+ * Organizations where the GitHub App is installed. An empty answer isn't kept: the next step for
+ * someone with none is installing it, and the list must show the new organization when they're back.
+ */
+async function getAppInstallations(session: Session) {
+  const orgs = await cached(installationsKey(session.login), 5 * MINUTE, () => fetchAppInstallations(session.token));
+  if (!orgs.length) forget(installationsKey(session.login));
+  return orgs;
+}
+
+/** Called on sign-in: a new token may reach organizations the cached list doesn't have yet. */
+export function forgetInstallations(login: string): void {
+  forget(installationsKey(login));
+}
+
 /** Organizations the viewer belongs to that this deployment allows. */
 export async function getViewerOrgs(session: Session) {
   const { allowedOrgs, githubApp } = getConfig();
-  const orgs = githubApp
-    ? await cached(`${ns(session)}:installations`, 5 * MINUTE, () => fetchAppInstallations(session.token))
-    : (await getViewer(session)).organizations;
+  const orgs = githubApp ? await getAppInstallations(session) : (await getViewer(session)).organizations;
   return orgs.filter((o) => !allowedOrgs || allowedOrgs.includes(o.login.toLowerCase()));
 }
 

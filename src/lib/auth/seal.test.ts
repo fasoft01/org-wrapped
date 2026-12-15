@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { randomState, seal, unseal } from "./seal";
+import { issuedByCurrentClient, randomState, seal, unseal } from "./seal";
 
 const SECRET = "a-very-long-test-secret-of-at-least-32-chars";
 const data = {
@@ -29,8 +29,26 @@ describe("session sealing", () => {
     expect(await unseal(expired, SECRET)).toBeNull();
   });
 
+  it("keeps the client that issued the token", async () => {
+    const withClient = { ...data, clientId: "Iv23liApp" };
+    expect(await unseal(await seal(withClient, SECRET, 60), SECRET)).toEqual(withClient);
+  });
+
   it("makes unguessable OAuth states", () => {
     expect(randomState()).not.toEqual(randomState());
     expect(randomState().length).toBeGreaterThanOrEqual(32);
+  });
+});
+
+describe("issuedByCurrentClient", () => {
+  it("accepts tokens from the client signing people in now, and no other", () => {
+    expect(issuedByCurrentClient({ ...data, clientId: "Iv23liApp" }, "Iv23liApp", true)).toBe(true);
+    expect(issuedByCurrentClient({ ...data, clientId: "Ov23liOld" }, "Iv23liApp", true)).toBe(false);
+    expect(issuedByCurrentClient({ ...data, clientId: "Ov23liOld" }, "Ov23liNew", false)).toBe(false);
+  });
+
+  it("signs out cookies that predate the client field once a GitHub App is in use", () => {
+    expect(issuedByCurrentClient(data, "Iv23liApp", true)).toBe(false);
+    expect(issuedByCurrentClient(data, "Ov23liOld", false)).toBe(true);
   });
 });
