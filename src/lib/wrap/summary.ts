@@ -28,7 +28,7 @@ export function summaryStats(w: Wrap, slots = 6): SummaryStat[] {
     w.restricted > 0 && !w.headline.includesPrivate && { value: fmt(w.restricted), label: "private contributions" },
     timed && w.time.peakHour !== null && { value: `${String(w.time.peakHour).padStart(2, "0")}:00`, label: "power hour" },
     w.calendar.busiestMonth !== null && { value: MONTH_NAMES_SHORT[w.calendar.busiestMonth], label: "busiest month" },
-    w.restricted > 0 && w.headline.includesPrivate && { value: fmt(w.restricted), label: "in private repos" },
+    w.restricted > 0 && w.headline.includesPrivate && { value: fmt(w.restricted), label: providerWords("in private repos", w.provider) },
     w.calendar.activeMonths > 0 && { value: String(w.calendar.activeMonths), label: "active months" },
     (w.recognition?.followers ?? 0) > 0 && { value: fmt(w.recognition!.followers), label: "followers" },
   ];

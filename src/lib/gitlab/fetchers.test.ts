@@ -426,3 +426,54 @@ describe("helpers", () => {
     expect(projectPathOf({ iid: 3, web_url: "https://gitlab.example.com/acme/api/-/merge_requests/3" })).toBe("acme/api");
   });
 });
+
+describe("privateContributions", () => {
+  const event = (created_at: string) =>
+    ({ project_id: 1, action_name: "pushed to", target_type: null, target_iid: null, created_at }) as never;
+
+  it("counts what the profile shows beyond the visible events, day by day", async () => {
+    const { privateContributions } = await load();
+    const calendar = { "2026-03-02": 5, "2026-03-03": 1, "2026-03-09": 2 };
+    const visible = [event("2026-03-02T10:00:00Z"), event("2026-03-03T10:00:00Z")];
+    expect(Object.fromEntries(privateContributions(calendar, visible, 2026, "2026-12-15"))).toEqual({ "2026-03-02": 4, "2026-03-09": 2 });
+  });
+
+  it("doesn't count a visible event twice when time zones put it on the next day", async () => {
+    const { privateContributions } = await load();
+    // Seen at 23:30 UTC on the 2nd; the person's calendar (UTC+2) has it on the 3rd.
+    const calendar = { "2026-03-03": 1 };
+    expect(privateContributions(calendar, [event("2026-03-02T23:30:00Z")], 2026, "2026-12-15").size).toBe(0);
+  });
+
+  it("only uses the last year the calendar covers, and only the wrap's year", async () => {
+    const { privateContributions } = await load();
+    const calendar = { "2025-12-20": 3, "2026-01-05": 2 };
+    expect(Object.fromEntries(privateContributions(calendar, [], 2026, "2026-12-15"))).toEqual({ "2026-01-05": 2 });
+    expect(Object.fromEntries(privateContributions(calendar, [], 2025, "2026-12-15"))).toEqual({ "2025-12-20": 3 });
+    // 2024 is entirely before the calendar's year.
+    expect(privateContributions({ "2024-06-01": 9 }, [], 2024, "2026-12-15").size).toBe(0);
+  });
+});
+
+describe("fetchActivity for someone else", () => {
+  it("adds the private work their profile counts, without details", async () => {
+    const { fetchActivity } = await load();
+    const grace = { id: 8, username: "grace", name: "Grace Hopper", avatar_url: null };
+    const today = new Date().toISOString().slice(0, 10);
+    const year = Number(today.slice(0, 4));
+    const calendar: Record<string, number> = { [today]: 4 };
+    gitlab(
+      path("/users", () => json([grace])),
+      path("/user", () => json(ada)),
+      path("/users/8/events", firstPage([])),
+      path("/users/8", () => json({ ...grace, followers: 0 })),
+      path("/users/8/projects", firstPage([])),
+      path("/merge_requests", firstPage([])),
+      (url) => (url.pathname === "/users/grace/calendar.json" ? json(calendar) : undefined),
+    );
+    const raw = await fetchActivity("token", "grace", year, null);
+    expect(raw!.totals.restricted).toBe(4);
+    expect(raw!.calendar.find((d) => d.date === today)?.count).toBe(4);
+    expect(raw!.commits).toEqual([]);
+  });
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { providerName } from "@/lib/provider";
+import { providerName, providerWords } from "@/lib/provider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { kindOfPath, trackWrapStart } from "@/lib/activity/track";
 import { Soundtrack } from "@/lib/music/soundtrack";
@@ -53,7 +53,10 @@ export function WrapStory({ wrap, backHref, imageHref, publicNote, shareLink, te
           wrap.missing.length > 0
             ? `${providerName(wrap.provider)} didn't return your ${listOf(wrap.missing)} this time, so they're left out. Everything else is here; reopen the wrap later to try again.`
             : restricted > 0
-              ? `${restricted.toLocaleString("en-US")} of your contributions are in private repos. They count toward your totals and active days; GitHub keeps their details private.`
+              ? providerWords(
+                  `${restricted.toLocaleString("en-US")} of your contributions are in private repos. They count toward your totals and active days; GitHub keeps their details private.`,
+                  wrap.provider,
+                )
               : publicNote,
       }}
       mood={wrap.nickname.mood}

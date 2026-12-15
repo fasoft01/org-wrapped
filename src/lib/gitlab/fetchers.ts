@@ -4,7 +4,7 @@ import { GitHubError, mapLimit } from "../github/client";
 import { addressToGroup, groupToAddress, yearRange } from "../github/validate";
 import { calendarSummary, fullYearCalendar } from "../wrap/team-calendar";
 import type { RawActivity, RawCommit, RawPullRequest, RawRecognition, RawRepositoryContribution, RawReview } from "../wrap/types";
-import { avatarVia, gql, rest, restAll, restCount } from "./client";
+import { avatarVia, contributionCalendar, gql, rest, restAll, restCount } from "./client";
 
 /**
  * GitLab's side of the same shapes the GitHub fetchers produce, so the wrap engine, cards and
@@ -202,13 +202,57 @@ export function contributionCount(e: GLEvent): number {
   return isMrOpened(e) || isIssueOpened(e) || isApproval(e) || isMrComment(e) ? 1 : 0;
 }
 
-export function calendarFrom(events: GLEvent[], year: number, lastDate: string) {
-  const counts = new Map<string, number>();
+export function calendarFrom(events: GLEvent[], year: number, lastDate: string, extra: Map<string, number> = new Map()) {
+  const counts = new Map(extra);
   for (const e of events) {
     const n = contributionCount(e);
     if (n > 0) counts.set(e.created_at.slice(0, 10), (counts.get(e.created_at.slice(0, 10)) ?? 0) + n);
   }
   return fullYearCalendar(year, lastDate, counts);
+}
+
+const DAY_MS = 86_400_000;
+const shiftDay = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * Private contributions per day, the way GitHub reports them: counts without details. GitLab's
+ * profile calendar counts every contribution (one per event), private ones too when the person
+ * allows it; whatever it counts beyond the events this token can see is private work.
+ *
+ * The calendar covers the last year only, so days before that are left alone. Its days follow the
+ * person's time zone and events are in UTC, so a visible event can land a day off: a day where the
+ * calendar counts fewer than were seen absorbs the surplus of the days either side, rather than
+ * counting that event again as private.
+ */
+export function privateContributions(
+  calendar: Record<string, number>,
+  visible: GLEvent[],
+  year: number,
+  today: string,
+): Map<string, number> {
+  const from = [`${year}-01-01`, shiftDay(today, -364)].sort()[1];
+  const to = [`${year}-12-31`, today].sort()[0];
+  const seen = new Map<string, number>();
+  for (const e of visible) {
+    const date = e.created_at.slice(0, 10);
+    seen.set(date, (seen.get(date) ?? 0) + 1);
+  }
+  const extra = new Map<string, number>();
+  for (let date = from; date <= to; date = shiftDay(date, 1)) {
+    const more = (calendar[date] ?? 0) - (seen.get(date) ?? 0);
+    if (more > 0) extra.set(date, more);
+  }
+  for (const [date, count] of seen) {
+    let surplus = count - (calendar[date] ?? 0);
+    for (const near of [shiftDay(date, -1), shiftDay(date, 1)]) {
+      const take = Math.min(surplus, extra.get(near) ?? 0);
+      if (take <= 0) continue;
+      surplus -= take;
+      if (extra.get(near) === take) extra.delete(near);
+      else extra.set(near, extra.get(near)! - take);
+    }
+  }
+  return extra;
 }
 
 // ------------------------------------------------------------------ team
@@ -314,6 +358,21 @@ export async function fetchActivity(
 
   const reviews = await optional("reviews", missing, [] as RawReview[], () => reviewsFrom(token, reviewEvents, nameOf, user.username));
 
+  // Someone else's wrap only shows what this token can see: add the private work their profile
+  // counts (if they allow it). Not for a group's wrap (the calendar spans everything they do), not
+  // for their own sign-in (it sees their private work already), and not when the events ran out
+  // (unseen public events would pass for private ones).
+  const privately =
+    !self && !org && !eventResult.truncated
+      ? await contributionCalendar(user.username)
+          .then((calendar) =>
+            calendar
+              ? privateContributions(calendar, eventResult.items, year, new Date().toISOString().slice(0, 10))
+              : new Map<string, number>(),
+          )
+          .catch(() => new Map<string, number>())
+      : new Map<string, number>();
+
   return {
     user: { login: user.username, name: user.name || null, avatarUrl: avatarVia(user.avatar_url) },
     year,
@@ -324,9 +383,9 @@ export async function fetchActivity(
       pullRequests: pullRequests.items.length,
       reviews: reviews.length,
       issues: events.filter(isIssueOpened).length,
-      restricted: 0,
+      restricted: [...privately.values()].reduce((sum, n) => sum + n, 0),
     },
-    calendar: calendarFrom(events, year, lastDate),
+    calendar: calendarFrom(events, year, lastDate, privately),
     repositories,
     commits: commitResults.flatMap((r) => r.commits),
     pullRequests: pullRequests.items,
