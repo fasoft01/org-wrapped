@@ -281,14 +281,22 @@ function publicTokenIsSafe(token: string): Promise<boolean> {
   return publicTokenCheck;
 }
 
-/** Anyone's wrap from public GitHub activity, by username, without signing in. */
-export async function getPublicWrap(login: string, year: number, visitor: string): Promise<Wrap> {
+/**
+ * Anyone's wrap from public GitHub activity, by username, without signing in. `recheckPrivate` is
+ * the head-to-head rematch: a cached year that showed no private work is fetched again, in case
+ * the person just switched private contributions on. It still counts against the lookup limits.
+ */
+export async function getPublicWrap(login: string, year: number, visitor: string, recheckPrivate = false): Promise<Wrap> {
   const { publicToken, schedule, branches, featuredProfiles } = getConfig();
   if (!publicToken || !(await publicTokenIsSafe(publicToken))) throw new AccessError("lookup-off");
 
   const key = `public:${login.toLowerCase()}:${year}`;
   // The landing page shows featured people to everyone: they must not use up a visitor's allowance.
   const featured = featuredProfiles.includes(login.toLowerCase());
+  if (recheckPrivate && isCached(key)) {
+    const previous = await cached(key, 60 * MINUTE, () => fetchActivity(publicToken, login, year, null, branches));
+    if (previous && previous.totals.restricted === 0) forget(key);
+  }
   if (!isCached(key)) {
     if (!featured && !allow(`visitor:${visitor}`, LOOKUPS_PER_VISITOR.limit, LOOKUPS_PER_VISITOR.windowMs))
       throw new AccessError("lookup-busy");

@@ -26,7 +26,6 @@ describe("compareWraps", () => {
 
   it("scores each stat and names the overall winner", () => {
     const by = Object.fromEntries(v.rows.map((r) => [r.label, r.winner]));
-    expect(by.commits).toBe("a");
     expect(by.contributions).toBe("a");
     expect(by["active days"]).toBe("tie");
     expect(v.score.a).toBeGreaterThan(v.score.b);
@@ -35,7 +34,24 @@ describe("compareWraps", () => {
 
   it("shows after-hours work without scoring it", () => {
     // Bob works 10am, but 1, 7 and 8 March 2026 fall on weekends: 3 of 10 count as after hours.
-    expect(v.context[0]).toMatchObject({ label: "after hours", a: 100, b: 30, winner: "tie" });
+    expect(v.context.find((r) => r.label === "after hours")).toMatchObject({ a: 100, b: 30, winner: "tie" });
+  });
+
+  it("scores only stats that can include private work, and shows the public-only ones beside them", () => {
+    expect(v.rows.map((r) => r.label)).toEqual(["contributions", "longest streak", "active days"]);
+    const commits = v.context.find((r) => r.label === "commits");
+    expect(commits).toMatchObject({ a: 30, b: 10, winner: "tie", note: "public repos only" });
+  });
+
+  it("says whose numbers include private work", () => {
+    const carol = computeWrap(
+      activity({
+        user: { login: "carol", name: "Carol", avatarUrl: "" },
+        totals: { commits: 0, pullRequests: 0, reviews: 0, issues: 0, restricted: 400 },
+        calendar: days(10, 40),
+      }),
+    );
+    expect(compareWraps(ada, carol).privateWork).toEqual({ a: false, b: true });
   });
 
   it("calls a dead heat a tie", () => {

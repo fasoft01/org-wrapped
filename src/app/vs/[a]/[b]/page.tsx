@@ -25,22 +25,27 @@ export default function VersusPage({ params, searchParams }: PageProps<"/vs/[a]/
           </div>
         }
       >
-        {Promise.all([params, searchParams]).then(([{ a, b }, { year }]) => (
-          <Versus a={decodeURIComponent(a)} b={decodeURIComponent(b)} yearParam={typeof year === "string" ? year : undefined} />
+        {Promise.all([params, searchParams]).then(([{ a, b }, { year, recheck }]) => (
+          <Versus
+            a={decodeURIComponent(a)}
+            b={decodeURIComponent(b)}
+            yearParam={typeof year === "string" ? year : undefined}
+            recheck={recheck === "1"}
+          />
         ))}
       </Suspense>
     </div>
   );
 }
 
-async function Versus({ a, b, yearParam }: { a: string; b: string; yearParam?: string }) {
+async function Versus({ a, b, yearParam, recheck }: { a: string; b: string; yearParam?: string; recheck: boolean }) {
   // The default year depends on today's date: read it only once this is a live request.
   await connection();
   const year = parseYear(yearParam);
   if (!isValidLogin(a) || !isValidLogin(b)) return <DeniedNotice reason="user-not-found" />;
   return guarded(async () => {
     const visitor = await visitorId();
-    const [left, right] = await Promise.all([getPublicWrap(a, year, visitor), getPublicWrap(b, year, visitor)]);
+    const [left, right] = await Promise.all([getPublicWrap(a, year, visitor, recheck), getPublicWrap(b, year, visitor, recheck)]);
     return <VersusBoard left={left} right={right} year={year} />;
   });
 }

@@ -47,6 +47,7 @@ export function VersusBoard({ left, right, year }: { left: Wrap; right: Wrap; ye
               <div className={`mt-1 truncate text-xs font-semibold sm:text-sm ${i === 0 ? "text-vermilion" : "text-[#8ea0ff]"}`}>
                 {w.nickname.title}
               </div>
+              <PrivacyBadge shows={i === 0 ? v.privateWork.a : v.privateWork.b} />
             </div>
           </Link>
         ))}
@@ -72,7 +73,7 @@ export function VersusBoard({ left, right, year }: { left: Wrap; right: Wrap; ye
                 </span>
                 <span className="text-center font-mono text-xs text-paper/60 sm:text-sm">
                   {r.label}
-                  {!scored && " · not scored"}
+                  {r.note && ` · ${r.note}`}
                 </span>
                 <span className={`display tabular text-right text-2xl sm:text-4xl ${r.winner === "b" ? "text-paper" : "text-paper/45"}`}>
                   {fmt(r, r.b)}
@@ -88,10 +89,18 @@ export function VersusBoard({ left, right, year }: { left: Wrap; right: Wrap; ye
         })}
       </section>
 
+      {(!v.privateWork.a || !v.privateWork.b) && (
+        <PrivateWorkNudge
+          logins={[left, right].filter((_, i) => !(i === 0 ? v.privateWork.a : v.privateWork.b)).map((w) => w.user.login)}
+          rematch={`/vs/${left.user.login}/${right.user.login}?year=${year}&recheck=1`}
+        />
+      )}
+
       <section className="flex flex-col items-center gap-3 text-center">
         <CopyLink label="Copy the link to this match-up" />
         <p className="max-w-lg text-sm text-paper/60">
-          Public GitHub activity for {year}. Contributions include private work only when the person shows it on their profile.
+          Public GitHub activity for {year}. Only contributions, streak and active days are scored: they count private work once someone
+          shows it on their profile. Commits, PRs, reviews and stars only see public repos, so they&apos;re shown, not scored.
         </p>
       </section>
 
@@ -100,5 +109,55 @@ export function VersusBoard({ left, right, year }: { left: Wrap; right: Wrap; ye
         <VersusForm tone="dark" />
       </section>
     </main>
+  );
+}
+
+function PrivacyBadge({ shows }: { shows: boolean }) {
+  return (
+    <div
+      className={`mt-2 inline-flex rounded-full px-2.5 py-0.5 font-mono text-[10px] sm:text-xs ${
+        shows ? "bg-[#3ddc84]/15 text-[#3ddc84]" : "bg-white/10 text-paper/70"
+      }`}
+    >
+      {shows ? "includes private work" : "public work only"}
+    </div>
+  );
+}
+
+/**
+ * Asks whoever's private work isn't counted to show it. GitHub has no API for the setting, so
+ * this links to it; the rematch fetches their year again instead of reusing the cached one.
+ */
+function PrivateWorkNudge({ logins, rematch }: { logins: string[]; rematch: string }) {
+  const who = logins.map((l) => `@${l}`).join(" and ");
+  return (
+    <section aria-label="Count private work" className="rounded-3xl bg-sun/10 p-5 ring-1 ring-sun/30 sm:p-6">
+      <h2 className="display text-2xl text-sun sm:text-3xl">Make it a fair fight</h2>
+      <p className="mt-2 text-sm text-paper/85 sm:text-base">
+        {who}
+        {logins.length > 1 ? " show" : " shows"} public work only. If most of your code lives in private repos, it isn&apos;t counted yet.
+        Turn on <strong>Include private contributions on my profile</strong> on GitHub, then rematch.
+      </p>
+      <p className="mt-2 text-xs text-paper/60 sm:text-sm">
+        It only adds green squares to your public profile: repository names, code and commit messages stay private.
+      </p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <a
+          href="https://github.com/settings/profile"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-11 items-center rounded-full bg-sun px-5 font-bold text-ink"
+        >
+          Turn it on at GitHub
+        </a>
+        <Link
+          href={rematch}
+          className="inline-flex min-h-11 items-center rounded-full bg-white/10 px-5 font-bold text-paper ring-1 ring-white/20"
+        >
+          I turned it on: rematch
+        </Link>
+      </div>
+      <p className="mt-3 text-xs text-paper/50">On GitHub: Settings → Public profile → Contributions &amp; activity.</p>
+    </section>
   );
 }
