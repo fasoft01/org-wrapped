@@ -46,6 +46,11 @@ export interface GitLabConfig {
   clientSecret: string;
   /** The GitLab instance, no trailing slash, e.g. https://gitlab.com. */
   url: string;
+  /**
+   * GITLAB_PUBLIC_TOKEN: turns on GitLab username lookups (no sign-in). Only used once GitLab has
+   * confirmed it can read nothing but public data (see gitlabPublicTokenIsSafe).
+   */
+  publicToken: string | null;
 }
 
 export class ConfigError extends Error {}
@@ -139,7 +144,7 @@ function gitlab(env: NodeJS.ProcessEnv): GitLabConfig | null {
   const clientSecret = env.GITLAB_CLIENT_SECRET?.trim() ?? "";
   if (!clientId && !clientSecret) return null;
   if (!clientId || !clientSecret) throw new ConfigError("Set both GITLAB_CLIENT_ID and GITLAB_CLIENT_SECRET, or neither.");
-  return { clientId, clientSecret, url: gitlabUrl(env.GITLAB_URL) };
+  return { clientId, clientSecret, url: gitlabUrl(env.GITLAB_URL), publicToken: env.GITLAB_PUBLIC_TOKEN?.trim() || null };
 }
 
 /** The GitLab instance's address: https, or http for a server on this machine. */

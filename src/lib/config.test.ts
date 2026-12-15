@@ -39,7 +39,12 @@ describe("GitLab settings", () => {
 
   it("default to gitlab.com and accept a self-hosted address", async () => {
     const keys = { GITLAB_CLIENT_ID: "gl", GITLAB_CLIENT_SECRET: "secret" };
-    expect((await configWith(keys))().gitlab).toEqual({ clientId: "gl", clientSecret: "secret", url: "https://gitlab.com" });
+    expect((await configWith(keys))().gitlab).toEqual({
+      clientId: "gl",
+      clientSecret: "secret",
+      url: "https://gitlab.com",
+      publicToken: null,
+    });
     expect((await configWith({ ...keys, GITLAB_URL: "https://git.example.com/gitlab/" }))().gitlab?.url).toBe(
       "https://git.example.com/gitlab",
     );

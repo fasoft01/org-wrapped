@@ -38,6 +38,8 @@ The token is used only for reads against your GitLab (`/api/v4` and `/api/graphq
 
 GitLab avatars are fetched through `/api/avatar`, so the browser still only talks to this site and GitHub. That route fetches only from the configured `GITLAB_URL` and Gravatar, follows redirects only within those, and serves only PNG, JPEG, GIF, WebP or AVIF up to 1 MB (never SVG).
 
+GitLab username lookups (`GITLAB_PUBLIC_TOKEN`) use a token that must only reach public data. GitLab has no such token type, so before using it the app asks GitLab about it and refuses it unless it has only the `read_api` (and optionally `read_user`) scope, belongs to an account that is not an administrator or a bot, and that account is a member of no group and no project. Lookups share the GitHub lookups' rate limits and are cached for an hour.
+
 A GitLab sign-in is never taken for a GitHub account with the same username: cache entries, team passes and their cookies are kept per provider, and showdowns accept GitHub sign-ins only.
 
 ## How data is handled

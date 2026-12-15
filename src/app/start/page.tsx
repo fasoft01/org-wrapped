@@ -6,6 +6,7 @@ import { InAppBrowserNote } from "@/components/in-app-browser";
 import { UsernameForm } from "@/components/landing/username-form";
 import { GitHubIcon, GitLabIcon } from "@/components/ui";
 import { getConfig } from "@/lib/config";
+import { gitlabLookupsOn } from "@/lib/data";
 
 export const metadata = { title: "Get your wrap" };
 
@@ -22,6 +23,7 @@ export default function StartPage() {
 async function Start() {
   await connection();
   const { githubApp: app, gitlab } = getConfig();
+  const gitlabLookups = gitlabLookupsOn();
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
       <Link href="/" className="flex items-center gap-2.5 self-start" aria-label="Org Wrapped home">
@@ -47,10 +49,10 @@ async function Start() {
           <ul className="flex flex-col gap-1.5 text-paper/80">
             <li>• No sign-in, nothing to approve</li>
             <li>• Ready in seconds</li>
-            <li>• Public GitHub activity only</li>
+            <li>• Public {gitlabLookups ? "GitHub or GitLab" : "GitHub"} activity only</li>
           </ul>
           <div className="mt-auto [&_label]:text-paper/80">
-            <UsernameForm label="Your GitHub username:" />
+            <UsernameForm label={gitlabLookups ? "Your username:" : "Your GitHub username:"} gitlab={gitlabLookups} />
           </div>
         </section>
 
