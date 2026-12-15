@@ -61,6 +61,16 @@ const GITLAB_DENIALS: Partial<Record<AccessDenial, Denial>> = {
     body: "Teammates' wraps are limited to group owners on this deployment. You can see your own rank on the team dashboard and always open your own wrap; an owner can send you a share link for the rest.",
   },
   "user-not-found": { title: "No such GitLab user", body: "Check the username and try again." },
+  "lookup-off": {
+    title: "GitLab username lookups are off here",
+    body: "This site only makes GitLab wraps for people who sign in. Sign in with GitLab to get yours.",
+    action: { href: "/api/auth/login?provider=gitlab", label: "Sign in with GitLab" },
+  },
+  "lookup-busy": {
+    title: "Lots of people are unwrapping right now",
+    body: "Username lookups share one GitLab allowance, and it needs a few minutes. Sign in with GitLab instead and your wrap uses your own allowance.",
+    action: { href: "/api/auth/login?provider=gitlab", label: "Sign in with GitLab" },
+  },
 };
 
 /** The signed-in person's provider; GitHub when there's no session (or it can't be read). */
@@ -97,8 +107,9 @@ function appAccessUrl(): string {
   return githubApp?.installUrl ?? `https://github.com/settings/connections/applications/${encodeURIComponent(githubClientId)}`;
 }
 
-export async function DeniedNotice({ reason }: { reason: AccessDenial }) {
-  const denial = ((await currentProvider()) === "gitlab" && GITLAB_DENIALS[reason]) || DENIALS[reason];
+/** `provider` says whose words to use; without it, the signed-in person's provider. */
+export async function DeniedNotice({ reason, provider }: { reason: AccessDenial; provider?: Provider }) {
+  const denial = ((provider ?? (await currentProvider())) === "gitlab" && GITLAB_DENIALS[reason]) || DENIALS[reason];
   const action = denial.action?.href === "github-app-access" ? { ...denial.action, href: appAccessUrl() } : denial.action;
   return <Notice {...denial} action={action} />;
 }

@@ -8,7 +8,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Avatar, Panel } from "@/components/ui";
 import { getSession, type Session } from "@/lib/auth/session";
 import { ConfigError, getConfig } from "@/lib/config";
-import { getFeatured, getViewer, getViewerOrgs } from "@/lib/data";
+import { getFeatured, getViewer, getViewerOrgs, gitlabLookupsOn } from "@/lib/data";
 import { guarded } from "@/lib/guard";
 
 export default function HomePage(props: PageProps<"/">) {
@@ -31,7 +31,12 @@ async function Home({ searchParams }: { searchParams: PageProps<"/">["searchPara
   return session ? (
     guarded(() => SignedIn({ session }), { path: "/", mode: session.access === "org" ? "org" : "personal" })
   ) : (
-    <Landing error={typeof error === "string" ? error : undefined} featured={getFeatured()} gitlab={!!getConfig().gitlab} />
+    <Landing
+      error={typeof error === "string" ? error : undefined}
+      featured={getFeatured()}
+      gitlab={!!getConfig().gitlab}
+      gitlabLookups={gitlabLookupsOn()}
+    />
   );
 }
 

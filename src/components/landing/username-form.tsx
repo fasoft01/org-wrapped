@@ -2,17 +2,25 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { isValidLogin } from "@/lib/github/validate";
+import { lookupLogin, lookupPath } from "@/lib/lookup";
+import { providerName, type Provider } from "@/lib/provider";
 
-/** "Just type a username": a public wrap, no sign-in. Styled as the prompt it imitates. */
+/**
+ * "Just type a username": a public wrap, no sign-in. Styled as the prompt it imitates. With
+ * `gitlab`, a switch picks whether the username is on GitHub or GitLab.
+ */
 export function UsernameForm({
   label = "Or just type a username, no sign-in:",
   autoFocus = false,
+  gitlab = false,
 }: {
   label?: string;
   autoFocus?: boolean;
+  /** GitLab username lookups are on here. */
+  gitlab?: boolean;
 }) {
   const router = useRouter();
+  const [provider, setProvider] = useState<Provider>("github");
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [going, setGoing] = useState(false);
@@ -32,25 +40,47 @@ export function UsernameForm({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const login = value
-      .trim()
-      .replace(/^@/, "")
-      .replace(/^https?:\/\/github\.com\//i, "")
-      .replace(/\/.*$/, "");
-    if (!isValidLogin(login)) {
-      setError("That isn't a GitHub username.");
+    const login = lookupLogin(value, provider);
+    if (!login) {
+      setError(`That isn't a ${providerName(provider)} username.`);
       return;
     }
     setError(null);
     setGoing(true);
-    router.push(`/u/${encodeURIComponent(login)}`);
+    router.push(lookupPath(login, provider));
   };
 
   return (
-    <form onSubmit={submit} className="mt-6 max-w-xl" aria-label="Unwrap any GitHub username">
-      <label htmlFor="unwrap-login" className="text-sm font-semibold">
-        {label}
-      </label>
+    <form onSubmit={submit} className="mt-6 max-w-xl" aria-label={`Unwrap any ${gitlab ? "GitHub or GitLab" : "GitHub"} username`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor="unwrap-login" className="text-sm font-semibold">
+          {label}
+        </label>
+        {gitlab && (
+          <div
+            role="radiogroup"
+            aria-label="Where the username is"
+            className="inline-flex rounded-full border border-current/25 p-0.5 text-sm"
+          >
+            {(["github", "gitlab"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                role="radio"
+                aria-checked={provider === p}
+                onClick={() => {
+                  setProvider(p);
+                  setError(null);
+                  input.current?.focus();
+                }}
+                className={`rounded-full px-3 py-1 font-semibold transition ${provider === p ? "bg-vermilion text-white" : "opacity-70 hover:opacity-100"}`}
+              >
+                {providerName(p)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="mt-2 flex items-center gap-2 rounded-2xl bg-ink p-2 pl-4 font-mono text-paper shadow-[0_10px_30px_-15px_rgba(0,0,0,.6)] ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-vermilion">
         <span className="shrink-0 text-vermilion select-none" aria-hidden="true">
           $
@@ -67,7 +97,7 @@ export function UsernameForm({
           id="unwrap-login"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="username"
+          placeholder={gitlab ? `${providerName(provider)} username` : "username"}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}

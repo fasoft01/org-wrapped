@@ -15,6 +15,7 @@ import {
   type Viewer,
 } from "./github/fetchers";
 import * as GitLab from "./gitlab/fetchers";
+import { publicTokenProblem } from "./gitlab/public-token";
 import type { Provider } from "./provider";
 import { maskRows, type MaskFlags } from "./privacy";
 import { computeWrap, type Wrap } from "./wrap";
@@ -308,12 +309,44 @@ function publicTokenIsSafe(token: string): Promise<boolean> {
   return publicTokenCheck;
 }
 
+let gitlabTokenCheck: { token: string; safe: Promise<boolean> } | null = null;
+
+/** The GitLab lookup token, checked once per process (and again if it changes or GitLab was unreachable). */
+function gitlabTokenIsSafe(token: string): Promise<boolean> {
+  if (gitlabTokenCheck?.token !== token) {
+    const safe = publicTokenProblem(token)
+      .then((problem) => {
+        if (problem) console.error(`GITLAB_PUBLIC_TOKEN can't be used: ${problem}. GitLab username lookups are off.`);
+        return !problem;
+      })
+      .catch(() => {
+        gitlabTokenCheck = null; // a network blip shouldn't switch lookups off for good
+        return false;
+      });
+    gitlabTokenCheck = { token, safe };
+  }
+  return gitlabTokenCheck.safe;
+}
+
+/** Whether GitLab username lookups are configured (whether the token is safe is checked on use). */
+export function gitlabLookupsOn(): boolean {
+  return !!getConfig().gitlab?.publicToken;
+}
+
 /**
  * Anyone's wrap from public GitHub activity, by username, without signing in. `recheckPrivate` is
  * the head-to-head rematch: a cached year that showed no private work is fetched again, in case
  * the person just switched private contributions on. It still counts against the lookup limits.
+ * With `provider` "gitlab", the same from public GitLab activity.
  */
-export async function getPublicWrap(login: string, year: number, visitor: string, recheckPrivate = false): Promise<Wrap> {
+export async function getPublicWrap(
+  login: string,
+  year: number,
+  visitor: string,
+  recheckPrivate = false,
+  provider: Provider = "github",
+): Promise<Wrap> {
+  if (provider === "gitlab") return getPublicGitLabWrap(login, year, visitor);
   const { publicToken, schedule, branches, featuredProfiles } = getConfig();
   if (!publicToken || !(await publicTokenIsSafe(publicToken))) throw new AccessError("lookup-off");
 
@@ -330,6 +363,22 @@ export async function getPublicWrap(login: string, year: number, visitor: string
     if (!allow("all", LOOKUPS_OVERALL.limit, LOOKUPS_OVERALL.windowMs)) throw new AccessError("lookup-busy");
   }
   const raw = await cached(key, 60 * MINUTE, () => fetchActivity(publicToken, login, year, null, branches));
+  if (!raw) throw new AccessError("user-not-found");
+  return computeWrap(raw, { schedule, branches, today: new Date().toISOString().slice(0, 10) });
+}
+
+/** A GitLab user's wrap from public activity. Shares the GitHub lookups' limits. */
+async function getPublicGitLabWrap(login: string, year: number, visitor: string): Promise<Wrap> {
+  const { gitlab, schedule, branches } = getConfig();
+  const token = gitlab?.publicToken;
+  if (!token || !(await gitlabTokenIsSafe(token))) throw new AccessError("lookup-off");
+
+  const key = `public:gitlab:${login.toLowerCase()}:${year}`;
+  if (!isCached(key)) {
+    if (!allow(`visitor:${visitor}`, LOOKUPS_PER_VISITOR.limit, LOOKUPS_PER_VISITOR.windowMs)) throw new AccessError("lookup-busy");
+    if (!allow("all", LOOKUPS_OVERALL.limit, LOOKUPS_OVERALL.windowMs)) throw new AccessError("lookup-busy");
+  }
+  const raw = await cached(key, 60 * MINUTE, () => GitLab.fetchActivity(token, login, year, null));
   if (!raw) throw new AccessError("user-not-found");
   return computeWrap(raw, { schedule, branches, today: new Date().toISOString().slice(0, 10) });
 }

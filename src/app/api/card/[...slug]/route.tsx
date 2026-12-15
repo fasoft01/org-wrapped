@@ -14,6 +14,7 @@ import { VersusCard } from "@/lib/share-card/versus";
 import { ShowdownInviteCard, ShowdownPodiumCard } from "@/lib/share-card/showdown";
 import { loadShowdown, revealResults } from "@/lib/showdown/service";
 import { getConfig } from "@/lib/config";
+import { parseProvider } from "@/lib/provider";
 import { parseCardOptions } from "@/lib/share-card/options";
 import { computeWrap, type Wrap } from "@/lib/wrap";
 
@@ -21,7 +22,7 @@ import { computeWrap, type Wrap } from "@/lib/wrap";
  * The shareable PNG for a wrap:
  *   /api/card/demo
  *   /api/card/me?year=2026
- *   /api/card/u/<login>?year=2026   (public lookup, no sign-in)
+ *   /api/card/u/<login>?year=2026   (public lookup, no sign-in; add &provider=gitlab for GitLab)
  *   /api/card/{org}/{login}?year=2026
  *   /api/card/vs/<a>/<b>?year=2026   (head to head, public lookups, no sign-in)
  *   /api/card/showdown/<code>        (the invite before the reveal, the podium after)
@@ -31,6 +32,8 @@ import { computeWrap, type Wrap } from "@/lib/wrap";
 export async function GET(request: NextRequest, { params }: RouteContext<"/api/card/[...slug]">) {
   const { slug } = await params;
   const year = parseYear(request.nextUrl.searchParams.get("year") ?? undefined);
+  // /api/card/u/<login>?provider=gitlab is a public GitLab lookup.
+  const lookupProvider = parseProvider(request.nextUrl.searchParams.get("provider")) ?? "github";
 
   if (slug.length === 3 && slug[0] === "vs") return versusCard(request, slug[1], slug[2], year);
   if (slug.length === 2 && slug[0] === "showdown") return showdownCard(request, slug[1].toUpperCase());
@@ -39,9 +42,9 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/c
   if (slug.length === 1 && slug[0] === "demo") {
     wrap = computeWrap(demoActivity(2026), { today: "2026-12-31" });
     wrap = { ...wrap, user: { ...wrap.user, avatarUrl: DEMO_AVATAR_DATA_URL } };
-  } else if (slug.length === 2 && slug[0] === "u" && isValidLogin(slug[1])) {
+  } else if (slug.length === 2 && slug[0] === "u" && isValidName(slug[1], lookupProvider, "user")) {
     try {
-      wrap = await getPublicWrap(slug[1], year, await visitorId());
+      wrap = await getPublicWrap(slug[1], year, await visitorId(), false, lookupProvider);
     } catch (error) {
       if (error instanceof AccessError) return new Response(error.reason, { status: error.reason === "user-not-found" ? 404 : 429 });
       if (error instanceof GitHubError) return new Response(error.message, { status: 502 });

@@ -26,12 +26,15 @@ export function Landing({
   setupError,
   featured = [],
   gitlab = false,
+  gitlabLookups = false,
 }: {
   error?: string;
   setupError?: string;
   featured?: string[];
   /** Whether this deployment also signs in with GitLab. */
   gitlab?: boolean;
+  /** Whether GitLab usernames can be looked up without signing in. */
+  gitlabLookups?: boolean;
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
@@ -43,7 +46,7 @@ export function Landing({
       )}
       <Nav />
       <main className="flex-1">
-        <Hero error={error} gitlab={gitlab} />
+        <Hero error={error} gitlab={gitlab} gitlabLookups={gitlabLookups} />
         <HeadToHead />
         <NicknameMarquee />
         <Featured logins={featured} />
@@ -132,7 +135,7 @@ function Nav() {
 
 // ----------------------------------------------------------------- hero
 
-function Hero({ error, gitlab }: { error?: string; gitlab: boolean }) {
+function Hero({ error, gitlab, gitlabLookups }: { error?: string; gitlab: boolean; gitlabLookups: boolean }) {
   return (
     <section className="relative overflow-hidden">
       {/* A living contribution graph; faded out where the headline sits. */}
@@ -172,7 +175,7 @@ function Hero({ error, gitlab }: { error?: string; gitlab: boolean }) {
               Play the demo
             </Link>
           </div>
-          <UsernameForm />
+          <UsernameForm gitlab={gitlabLookups} />
           <p className="mt-4 text-sm text-[var(--muted)]">
             Personal wraps only ask GitHub for your public profile, with no access to code. Running a team?{" "}
             <a href="/api/auth/login?provider=github" className="font-semibold text-[var(--fg)] underline underline-offset-4">
