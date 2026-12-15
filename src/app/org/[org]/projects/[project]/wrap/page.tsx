@@ -6,7 +6,7 @@ import { WrapSkeleton } from "@/components/wrap-loader";
 import { ProjectStory } from "@/components/wrap/project-story";
 import { getSession } from "@/lib/auth/session";
 import { getProject } from "@/lib/data";
-import { isValidLogin, parseYear } from "@/lib/github/validate";
+import { isValidName, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
 import { signInPath } from "@/lib/auth/return-to";
 import { projectPath } from "@/lib/wrap/projects";
@@ -48,7 +48,7 @@ async function ProjectWrap({
   const path = `/org/${encodeURIComponent(org)}/projects/${encodeURIComponent(slug)}/wrap?${new URLSearchParams({ ...(repos ? { repos } : {}), year: String(year) })}`;
   const session = await getSession();
   if (!session) redirect(signInPath(path, "org"));
-  if (!isValidLogin(org)) return <DeniedNotice reason="org-not-found" />;
+  if (!isValidName(org, session.provider, "org")) return <DeniedNotice reason="org-not-found" />;
   return guarded(
     async () => {
       const { access, project, stats } = await getProject(session, org, slug, repos, year);

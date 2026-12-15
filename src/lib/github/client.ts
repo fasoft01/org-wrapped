@@ -1,4 +1,5 @@
 import "server-only";
+import type { Provider } from "../provider";
 
 const ENDPOINT = "https://api.github.com/graphql";
 
@@ -10,12 +11,16 @@ export type GitHubErrorKind = "unauthorized" | "rate-limited" | "sso" | "restric
  */
 const ORG_RESTRICTED = /OAuth App access restrictions|not accessible by integration/i;
 
-/** A GitHub failure translated into something the UI can explain. */
+/**
+ * A GitHub failure translated into something the UI can explain. GitLab's client raises it too,
+ * with `provider` set, so pages handle both alike; "sso" and "restricted" only ever come from GitHub.
+ */
 export class GitHubError extends Error {
   constructor(
     public readonly kind: GitHubErrorKind,
     message: string,
     public readonly resetAt?: Date,
+    public readonly provider: Provider = "github",
   ) {
     super(message);
     this.name = "GitHubError";

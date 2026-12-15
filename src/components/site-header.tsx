@@ -15,15 +15,25 @@ export function SiteHeader({ session, viewer }: { session: Session | null; viewe
           )}
           {login && <span className="hidden text-sm text-[var(--muted)] sm:inline">@{login}</span>}
           {avatar && <Avatar src={avatar} alt="" size={36} />}
-          {!session.isDevToken && (
-            <a
-              href={`/api/auth/login?switch=1${session.access === "personal" ? "&mode=personal" : ""}`}
-              className="hidden text-sm font-medium text-[var(--muted)] underline-offset-4 hover:text-[var(--fg)] hover:underline md:inline"
-              title="Sign in with another GitHub account, such as your work one"
-            >
-              Switch account
-            </a>
-          )}
+          {!session.isDevToken &&
+            (session.provider === "gitlab" ? (
+              // GitLab has no account picker to send people to: the way across is GitHub.
+              <a
+                href="/api/auth/login?provider=github&switch=1"
+                className="hidden text-sm font-medium text-[var(--muted)] underline-offset-4 hover:text-[var(--fg)] hover:underline md:inline"
+                title="Sign in with a GitHub account instead"
+              >
+                Use GitHub instead
+              </a>
+            ) : (
+              <a
+                href={`/api/auth/login?provider=github&switch=1${session.access === "personal" ? "&mode=personal" : ""}`}
+                className="hidden text-sm font-medium text-[var(--muted)] underline-offset-4 hover:text-[var(--fg)] hover:underline md:inline"
+                title="Sign in with another GitHub account, such as your work one"
+              >
+                Switch account
+              </a>
+            ))}
           {!session.isDevToken && (
             <form action="/api/auth/logout" method="post">
               <button className="h-10 rounded-full border border-[var(--line)] px-4 text-sm font-medium hover:border-[var(--fg)]">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { providerName, signInHint, type Provider } from "@/lib/provider";
 
 const DAYS = [30, 7, 90] as const;
 
@@ -15,9 +16,18 @@ const formatDate = (seconds: number) =>
 
 /**
  * For org owners: a link that lets one named member see the dashboard with names. It only works
- * for that person, after they sign in with GitHub, until it expires. Nothing is stored.
+ * for that person, after they sign in (with GitHub or GitLab, as the owner did), until it expires.
+ * Nothing is stored.
  */
-export function ShareDashboard({ org, members }: { org: string; members: { login: string; name: string | null }[] }) {
+export function ShareDashboard({
+  org,
+  members,
+  provider = "github",
+}: {
+  org: string;
+  members: { login: string; name: string | null }[];
+  provider?: Provider;
+}) {
   const [to, setTo] = useState("");
   const [days, setDays] = useState<(typeof DAYS)[number]>(DAYS[0]);
   const [busy, setBusy] = useState(false);
@@ -59,7 +69,7 @@ export function ShareDashboard({ org, members }: { org: string; members: { login
 
   const mailto = (c: Created) => {
     const first = (c.to.name ?? c.to.login).split(/\s+/)[0];
-    const body = `Hi ${first},\n\nHere's ${org}'s team dashboard on Org Wrapped, with everyone's stats:\n\n${c.url}\n\nOpen it and sign in with GitHub as @${c.to.login}, choosing organization access. The link only works for you, until ${formatDate(c.expiresAt)}.\n`;
+    const body = `Hi ${first},\n\nHere's ${org}'s team dashboard on Org Wrapped, with everyone's stats:\n\n${c.url}\n\nOpen it and ${signInHint(provider, c.to.login)}. The link only works for you, until ${formatDate(c.expiresAt)}.\n`;
     return `mailto:${c.to.email ? encodeURIComponent(c.to.email) : ""}?${new URLSearchParams({ subject: `${org}'s team dashboard`, body })
       .toString()
       .replace(/\+/g, "%20")}`;
@@ -69,7 +79,7 @@ export function ShareDashboard({ org, members }: { org: string; members: { login
     <div className="flex flex-col gap-4">
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row">
         <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium">
-          Member&apos;s GitHub username
+          Member&apos;s {providerName(provider)} username
           <input
             value={to}
             onChange={(e) => setTo(e.target.value)}

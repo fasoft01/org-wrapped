@@ -34,7 +34,7 @@ export function ShowdownLobby({
   const ranking = live.ranking;
   const me = viewer ? ranking.find((p) => p.login.toLowerCase() === viewer.login.toLowerCase()) : undefined;
   const full = !me && ranking.length >= showdown.maxPlayers;
-  const signInHref = signInPath(`/s/${showdown.code}`, "personal");
+  const signInHref = signInPath(`/s/${showdown.code}`, "personal", false, "github");
   const creator = isCreator(showdown, viewer?.login);
   const closed = isPrivate(showdown) && !creator;
 

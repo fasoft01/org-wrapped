@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { changeName, type Provider } from "@/lib/provider";
 import { ShareWrap } from "./share-wrap";
 
 export interface LeaderboardRow {
@@ -16,7 +17,7 @@ export interface LeaderboardRow {
   activeDays: number;
   longestStreak: number;
   months: number[];
-  /** Public GitHub email, used to prefill the share email. */
+  /** Public email, used to prefill the share email. */
   email?: string | null;
   /** Someone else's row seen without team access: numbers only. */
   anonymous?: boolean;
@@ -26,14 +27,27 @@ export interface LeaderboardRow {
 
 type SortKey = "commits" | "mergedPullRequests" | "reviewedForOthers" | "activeDays" | "longestStreak" | "openPullRequests";
 
-const COLUMNS: { key: SortKey; label: string; short: string; flag?: boolean }[] = [
-  { key: "commits", label: "Commits", short: "Commits" },
-  { key: "mergedPullRequests", label: "Pull requests merged", short: "Merged" },
-  { key: "reviewedForOthers", label: "Pull requests reviewed for others", short: "Reviews" },
-  { key: "activeDays", label: "Active days", short: "Days" },
-  { key: "longestStreak", label: "Longest streak in days", short: "Streak" },
-  { key: "openPullRequests", label: "Pull requests still open (unmerged work)", short: "Open PRs", flag: true },
-];
+type Column = { key: SortKey; label: string; short: string; flag?: boolean };
+
+/** The columns, named the provider's way: pull requests on GitHub, merge requests on GitLab. */
+function columnsFor(provider: Provider): Column[] {
+  const changes = capitalize(changeName(provider, true));
+  return [
+    { key: "commits", label: "Commits", short: "Commits" },
+    { key: "mergedPullRequests", label: `${changes} merged`, short: "Merged" },
+    { key: "reviewedForOthers", label: `${changes} reviewed for others`, short: "Reviews" },
+    { key: "activeDays", label: "Active days", short: "Days" },
+    { key: "longestStreak", label: "Longest streak in days", short: "Streak" },
+    {
+      key: "openPullRequests",
+      label: `${changes} still open (unmerged work)`,
+      short: provider === "gitlab" ? "Open MRs" : "Open PRs",
+      flag: true,
+    },
+  ];
+}
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Open pull requests at or above this count get flagged. */
 const OPEN_PR_FLAG = 3;
@@ -46,6 +60,7 @@ export function Leaderboard({
   linkQuery,
   title = "Leaderboard",
   shareScope,
+  provider = "github",
 }: {
   rows: LeaderboardRow[];
   org: string;
@@ -56,7 +71,10 @@ export function Leaderboard({
   title?: string;
   /** What the shared wraps cover, e.g. "dokumazw" or "Deeds at dokumazw"; enables the Share button. */
   shareScope?: string;
+  provider?: Provider;
 }) {
+  const COLUMNS = columnsFor(provider);
+  const changes = changeName(provider, true);
   const [sort, setSort] = useState<SortKey>("commits");
   const [query, setQuery] = useState("");
 
@@ -79,7 +97,8 @@ export function Leaderboard({
         name={r.name ?? r.login}
         email={r.email || null}
         subject={`Your ${year} on ${shareScope}, wrapped`}
-        intro={`Your ${year} on ${shareScope} is wrapped: your commits, pull requests, reviews, power hour and the nickname you earned.`}
+        intro={`Your ${year} on ${shareScope} is wrapped: your commits, ${changes}, reviews, power hour and the nickname you earned.`}
+        provider={provider}
       />
     ) : null;
 
@@ -144,7 +163,9 @@ export function Leaderboard({
                 <span className="block truncate text-sm text-[var(--muted)]">
                   {r.commits.toLocaleString("en")} commits · {r.mergedPullRequests} merged · {r.reviewedForOthers} reviews
                 </span>
-                {r.openPullRequests >= OPEN_PR_FLAG && sort !== "openPullRequests" && <OpenFlag count={r.openPullRequests} />}
+                {r.openPullRequests >= OPEN_PR_FLAG && sort !== "openPullRequests" && (
+                  <OpenFlag count={r.openPullRequests} provider={provider} />
+                )}
               </span>
               <span className="shrink-0 text-right">
                 <span className={`display tabular block text-2xl ${column.flag && r[sort] >= OPEN_PR_FLAG ? "text-vermilion" : ""}`}>
@@ -240,7 +261,7 @@ export function Leaderboard({
                         ) : flagged ? (
                           <span
                             className="inline-flex items-center gap-1.5 rounded-full bg-sun px-2.5 py-0.5 text-sm font-semibold text-ink"
-                            title={`${value} pull requests still open`}
+                            title={`${value} ${changes} still open`}
                           >
                             {value}
                           </span>
@@ -265,14 +286,18 @@ export function Leaderboard({
 
       <p className="border-t border-[var(--line)] px-4 py-3 text-xs text-[var(--muted)]">
         <span className="mr-1.5 inline-block size-2.5 rounded-full bg-sun align-middle" />
-        Highlighted: {OPEN_PR_FLAG}+ pull requests still open. Unmerged work is invisible work.
+        Highlighted: {OPEN_PR_FLAG}+ {changes} still open. Unmerged work is invisible work.
       </p>
     </div>
   );
 }
 
-function OpenFlag({ count }: { count: number }) {
-  return <span className="mt-1 inline-flex rounded-full bg-sun px-2 py-0.5 text-xs font-semibold text-ink">{count} PRs open</span>;
+function OpenFlag({ count, provider }: { count: number; provider: Provider }) {
+  return (
+    <span className="mt-1 inline-flex rounded-full bg-sun px-2 py-0.5 text-xs font-semibold text-ink">
+      {count} {provider === "gitlab" ? "MRs" : "PRs"} open
+    </span>
+  );
 }
 
 function Avatar({ row }: { row: LeaderboardRow }) {

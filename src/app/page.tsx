@@ -31,14 +31,16 @@ async function Home({ searchParams }: { searchParams: PageProps<"/">["searchPara
   return session ? (
     guarded(() => SignedIn({ session }), { path: "/", mode: session.access === "org" ? "org" : "personal" })
   ) : (
-    <Landing error={typeof error === "string" ? error : undefined} featured={getFeatured()} />
+    <Landing error={typeof error === "string" ? error : undefined} featured={getFeatured()} gitlab={!!getConfig().gitlab} />
   );
 }
 
 async function SignedIn({ session }: { session: Session }) {
   if (session.access === "personal") return PersonalHome({ session });
   const [viewer, orgs] = await Promise.all([getViewer(session), getViewerOrgs(session)]);
-  const { githubApp } = getConfig();
+  const gitlab = session.provider === "gitlab";
+  // A GitHub App decides which organizations show; a GitLab sign-in just lists its groups.
+  const githubApp = gitlab ? null : getConfig().githubApp;
   return (
     <>
       <SiteHeader session={session} viewer={viewer} />
@@ -60,8 +62,12 @@ async function SignedIn({ session }: { session: Session }) {
 
         {orgs.length === 0 ? (
           <Panel className="p-8">
-            <h2 className="display text-3xl">No organizations yet</h2>
-            {githubApp ? (
+            <h2 className="display text-3xl">{gitlab ? "No groups yet" : "No organizations yet"}</h2>
+            {gitlab ? (
+              <p className="mt-2 text-[var(--muted)]">
+                You&apos;re not a member of any GitLab group this deployment allows. Your own wrap works anyway: unwrap your year above.
+              </p>
+            ) : githubApp ? (
               <>
                 <p className="mt-2 text-[var(--muted)]">
                   None of your organizations has added Org Wrapped yet. An owner adds it in a minute and chooses which repositories it may
@@ -83,7 +89,7 @@ async function SignedIn({ session }: { session: Session }) {
           </Panel>
         ) : (
           <>
-            <h2 className="display mb-4 text-3xl">Your organizations</h2>
+            <h2 className="display mb-4 text-3xl">{gitlab ? "Your groups" : "Your organizations"}</h2>
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {orgs.map((org) => (
                 <li key={org.login}>
@@ -117,8 +123,8 @@ async function SignedIn({ session }: { session: Session }) {
             </ul>
             <Panel className="mt-8 p-6">
               <h2 className="display text-3xl">Open a teammate&apos;s wrap</h2>
-              <p className="mt-1 mb-5 text-[var(--muted)]">Type their GitHub username.</p>
-              <OpenWrapForm orgs={orgs.map((o) => o.login)} />
+              <p className="mt-1 mb-5 text-[var(--muted)]">Type their {gitlab ? "GitLab" : "GitHub"} username.</p>
+              <OpenWrapForm orgs={orgs.map((o) => o.login)} provider={session.provider} />
             </Panel>
           </>
         )}
@@ -167,7 +173,7 @@ async function PersonalHome({ session }: { session: Session }) {
               app only ever reads.
             </p>
             <a
-              href="/api/auth/login"
+              href="/api/auth/login?provider=github"
               className="mt-5 inline-flex h-12 items-center rounded-full bg-[var(--fg)] px-6 font-semibold text-[var(--bg)]"
             >
               Connect my organization

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { getGitHubSession } from "@/lib/auth/session";
 import { joinShowdown } from "@/lib/showdown/service";
 import { visitorId } from "@/lib/visitor";
 import { showdownFailure } from "@/lib/showdown/http";
@@ -9,7 +9,7 @@ import { showdownFailure } from "@/lib/showdown/http";
  * { username } (a visitor joining by name, or the creator adding a player).
  */
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
-  const session = await getSession();
+  const session = await getGitHubSession();
   const { code } = await params;
   const body = (await request.json().catch(() => null)) as { username?: unknown } | null;
   const username = typeof body?.username === "string" ? body.username : null;

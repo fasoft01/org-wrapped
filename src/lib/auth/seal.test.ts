@@ -65,3 +65,17 @@ describe("sessionEnded", () => {
     expect(await unseal(await seal(withEnd, SECRET, 60), SECRET)).toEqual(withEnd);
   });
 });
+
+describe("GitLab sessions", () => {
+  it("keep their provider through sealing", async () => {
+    const gitlab = { ...data, access: "org" as const, provider: "gitlab" as const };
+    expect(await unseal(await seal(gitlab, SECRET, 60), SECRET)).toEqual(gitlab);
+  });
+
+  it("read cookies from before GitLab sign-in as GitHub's", async () => {
+    const { providerOf } = await import("./seal");
+    const unsealed = await unseal(await seal(data, SECRET, 60), SECRET);
+    expect(unsealed).not.toHaveProperty("provider");
+    expect(providerOf(unsealed!)).toBe("github");
+  });
+});

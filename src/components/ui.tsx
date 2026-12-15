@@ -26,6 +26,15 @@ export function GitHubIcon({ className = "size-5" }: { className?: string }) {
   );
 }
 
+/** GitLab's tanuki, in one colour like the GitHub mark. */
+export function GitLabIcon({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+      <path d="m23.6 9.6-.03-.09-3.27-8.53a.85.85 0 0 0-.34-.4.87.87 0 0 0-1 .05.87.87 0 0 0-.29.44l-2.2 6.75H7.53L5.33 1.07a.86.86 0 0 0-.29-.45.87.87 0 0 0-1-.05.86.86 0 0 0-.34.4L.43 9.5l-.03.09a6.07 6.07 0 0 0 2.01 7.01l.01.01.03.02 4.98 3.73 2.47 1.87 1.5 1.13a1 1 0 0 0 1.22 0l1.5-1.13 2.47-1.87 5.01-3.75.01-.01a6.07 6.07 0 0 0 2-7Z" />
+    </svg>
+  );
+}
+
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`rounded-2xl border border-[var(--line)] bg-[var(--surface)] ${className}`}>{children}</div>;
 }

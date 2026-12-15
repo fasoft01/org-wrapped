@@ -3,6 +3,7 @@
  * pure wrap engine (which turns it into a `Wrap`). Nothing in this file talks
  * to the network, so it is safe to import from client components.
  */
+import type { Provider } from "../provider";
 
 export interface WorkSchedule {
   /** First working hour, inclusive (0-23), in the author's local time. */
@@ -110,6 +111,8 @@ export interface RawRecognition {
 export interface RawActivity {
   user: { login: string; name: string | null; avatarUrl: string };
   year: number;
+  /** Where the activity was read. Missing means GitHub. */
+  provider?: Provider;
   /** Org login when the wrap is scoped to one organization. */
   organization: string | null;
   /** Project name when the wrap is scoped to one project's repositories. */
@@ -166,6 +169,8 @@ export interface Project {
 export interface Wrap {
   user: RawActivity["user"];
   year: number;
+  /** Where the year happened, so the story names the right site. */
+  provider: Provider;
   organization: string | null;
   /** Project name when the wrap covers one project's repositories only. */
   project: string | null;

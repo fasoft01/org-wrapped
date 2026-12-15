@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { providerName, providerWords } from "@/lib/provider";
 import { stripConventionalPrefix } from "@/lib/wrap/commits";
 import type { CommitKind, GitHubBadge, Mood, Wrap } from "@/lib/wrap/types";
 import { SquareBurst } from "../effects/square-burst";
@@ -126,6 +127,8 @@ export function Mini({ value, label }: { value: ReactNode; label: string }) {
 }
 
 export function buildCards(w: Wrap): CardDef[] {
+  // Card text is written GitHub's way; a GitLab year says merge requests.
+  const say = (text: string) => providerWords(text, w.provider);
   const cards: CardDef[] = [];
   const add = (card: CardDef) => cards.push(card);
   const t = w.time;
@@ -146,7 +149,7 @@ export function buildCards(w: Wrap): CardDef[] {
             `reading ${w.projects.length} ${w.projects.length === 1 ? "project" : "projects"} for @${w.user.login}…`,
             w.headline.includesPrivate
               ? `${fmt(w.headline.value)} contributions · ${fmt(w.restricted)} private`
-              : `${fmt(w.totals.commits)} commits · ${fmt(w.pullRequests.merged)} PRs merged`,
+              : say(`${fmt(w.totals.commits)} commits · ${fmt(w.pullRequests.merged)} PRs merged`),
             `✓ your year is wrapped`,
           ]}
         />
@@ -397,7 +400,7 @@ export function buildCards(w: Wrap): CardDef[] {
     const pr = w.pullRequests;
     add({
       id: "pull-requests",
-      label: "Pull requests",
+      label: say("Pull requests"),
       palette: PALETTES.ink,
       duration: 7500,
       render: (active) => (
@@ -407,7 +410,7 @@ export function buildCards(w: Wrap): CardDef[] {
               <span className="text-vermilion">
                 <CountUp value={pr.merged} active={active} />
               </span>{" "}
-              pull requests merged
+              {say("pull requests merged")}
             </>
           }
           foot={
@@ -449,7 +452,7 @@ export function buildCards(w: Wrap): CardDef[] {
         <Frame
           kicker={
             <>
-              You reviewed <CountUp value={r.forOthers} active={active} /> pull requests for {r.peopleHelped} teammates
+              You reviewed <CountUp value={r.forOthers} active={active} /> {say("pull requests")} for {r.peopleHelped} teammates
             </>
           }
           foot={
@@ -646,7 +649,7 @@ export function buildCards(w: Wrap): CardDef[] {
       render: (active) => (
         <Frame
           kicker="Still waiting in branches"
-          foot="Unmerged work is invisible work. Open the PR, merge it, or let it go. Future you will thank you."
+          foot={say("Unmerged work is invisible work. Open the PR, merge it, or let it go. Future you will thank you.")}
         >
           <div className="display text-[28cqw] leading-[0.85] text-vermilion">
             <CountUp value={headline} active={active} />
@@ -654,7 +657,7 @@ export function buildCards(w: Wrap): CardDef[] {
           <p className="text-[5cqw] font-semibold">
             {u.branchCommits > 0
               ? `commits across ${u.branches.length} ${u.branches.length === 1 ? "branch" : "branches"} that never reached the main line.`
-              : `pull requests still open.`}
+              : say("pull requests still open.")}
           </p>
           <ul className="mt-[5cqw] flex flex-col gap-[2cqw]">
             {u.branches.slice(0, 3).map((b) => (
@@ -676,7 +679,7 @@ export function buildCards(w: Wrap): CardDef[] {
             ))}
           </ul>
           <div className="mt-[4cqw] grid grid-cols-3 gap-[3cqw]">
-            <Mini value={fmt(u.openPullRequests)} label="PRs open" />
+            <Mini value={fmt(u.openPullRequests)} label={say("PRs open")} />
             <Mini value={fmt(u.stalePullRequests)} label="open 2+ weeks" />
             <Mini value={fmt(u.abandonedPullRequests)} label="closed, unmerged" />
           </div>
@@ -701,7 +704,7 @@ export function buildCards(w: Wrap): CardDef[] {
       duration: 7000,
       render: (active) => (
         <Frame
-          kicker={r.stars > 0 ? "Your code earned" : "GitHub noticed you"}
+          kicker={r.stars > 0 ? "Your code earned" : `${providerName(w.provider)} noticed you`}
           foot={[fresh, people.length ? `${people.join(" and ")} keep up with your work.` : null].filter(Boolean).join(" ") || undefined}
         >
           {r.stars > 0 && (
@@ -806,7 +809,7 @@ function BranchChip({ name, live = false }: { name: string; live?: boolean }) {
 export function shareText(w: Wrap): string {
   const parts = [
     `My ${w.year} in code${w.organization ? ` at ${w.organization}` : ""}: ${fmt(w.headline.value)} ${w.headline.label}`,
-    w.pullRequests.merged ? `${fmt(w.pullRequests.merged)} PRs merged` : null,
+    w.pullRequests.merged ? providerWords(`${fmt(w.pullRequests.merged)} PRs merged`, w.provider) : null,
     w.calendar.activeDays ? `${fmt(w.calendar.activeDays)} active days` : null,
     w.reviews.forOthers ? `${fmt(w.reviews.forOthers)} reviews for teammates` : null,
     w.shipping?.productionCommits ? `${fmt(w.shipping.productionCommits)} commits live in production` : null,

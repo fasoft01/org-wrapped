@@ -1,4 +1,5 @@
 import { EncryptJWT, jwtDecrypt, base64url } from "jose";
+import type { Provider } from "../provider";
 
 /**
  * What the session cookie holds. The GitHub token never reaches the browser
@@ -17,6 +18,8 @@ export interface SessionData {
   name: string | null;
   avatarUrl: string;
   access: AccessLevel;
+  /** Where the token comes from. Missing on cookies from before GitLab sign-in, which are GitHub's. */
+  provider?: Provider;
   /** The GitHub client (OAuth app or GitHub App) that issued the token. Missing on older cookies. */
   clientId?: string;
   /** When the session ends (unix seconds); the cookie outlives it so the token can be revoked then. */
@@ -51,7 +54,7 @@ export async function unseal(value: string, secret: string): Promise<SessionData
       keyManagementAlgorithms: [ALG],
       contentEncryptionAlgorithms: [ENC],
     });
-    const { token, login, name, avatarUrl, access, clientId, endsAt } = payload as Partial<SessionData>;
+    const { token, login, name, avatarUrl, access, provider, clientId, endsAt } = payload as Partial<SessionData>;
     if (typeof token !== "string" || typeof login !== "string" || typeof avatarUrl !== "string") return null;
     return {
       token,
@@ -59,6 +62,7 @@ export async function unseal(value: string, secret: string): Promise<SessionData
       name: typeof name === "string" ? name : null,
       avatarUrl,
       access: access === "personal" ? "personal" : "org",
+      ...(provider === "gitlab" ? { provider } : {}),
       ...(typeof clientId === "string" ? { clientId } : {}),
       ...(typeof endsAt === "number" ? { endsAt } : {}),
     };
@@ -75,6 +79,11 @@ export async function unseal(value: string, secret: string): Promise<SessionData
  */
 export function issuedByCurrentClient(data: SessionData, clientId: string, isGitHubApp: boolean): boolean {
   return data.clientId ? data.clientId === clientId : !isGitHubApp;
+}
+
+/** The provider a session's token belongs to: GitHub unless it says GitLab. */
+export function providerOf(data: Pick<SessionData, "provider">): Provider {
+  return data.provider === "gitlab" ? "gitlab" : "github";
 }
 
 /** Whether the session is over. Cookies from before sessions had an end count as over. */

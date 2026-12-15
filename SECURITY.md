@@ -28,6 +28,18 @@ Each organization installs the app and chooses which repositories it may read; a
 
 The token is used only for read requests: `POST https://api.github.com/graphql` with the queries in `src/lib/github/queries.ts`, and three REST reads in `src/lib/github/fetchers.ts` (a user's public organizations, the app's installations visible to the user, and the API root to check the lookup token).
 
+### With GitLab (`GITLAB_CLIENT_ID` set)
+
+| Scopes               | Why                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `read_user read_api` | Your profile, groups and members, your events, commits and merge requests. Both scopes are read-only: no writes possible. |
+
+The token is used only for reads against your GitLab (`/api/v4` and `/api/graphql`), in `src/lib/gitlab/`. GitLab tokens expire after two hours anyway; sessions end then too, and the token is revoked at `/oauth/revoke` on sign-out or when the session ends.
+
+GitLab avatars are fetched through `/api/avatar`, so the browser still only talks to this site and GitHub. That route fetches only from the configured `GITLAB_URL` and Gravatar, follows redirects only within those, and serves only PNG, JPEG, GIF, WebP or AVIF up to 1 MB (never SVG).
+
+A GitLab sign-in is never taken for a GitHub account with the same username: cache entries, team passes and their cookies are kept per provider, and showdowns accept GitHub sign-ins only.
+
 ## How data is handled
 
 - The token lives in an encrypted JWE cookie (`dir` + `A256GCM`, key derived from `SESSION_SECRET`), `httpOnly`, `Secure` in production, `SameSite=Lax`, 8-hour lifetime.

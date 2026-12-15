@@ -17,6 +17,7 @@ import type {
 import { GitHubError, graphql, graphqlWithErrors, isGatewayFailure, isOrgRestriction, mapLimit, type GraphQLResponse } from "./client";
 import * as Q from "./queries";
 import { yearRange } from "./validate";
+import { calendarSummary } from "../wrap/team-calendar";
 
 // Caps that keep one wrap under ~60 GraphQL calls. When hit, the wrap is
 // marked `truncated` and the UI says the detail is a sample.
@@ -208,23 +209,6 @@ export async function fetchTeamStats(token: string, org: Organization, year: num
     });
   });
   return results.flat();
-}
-
-function calendarSummary(days: CalendarDay[]): Pick<TeamMemberStats, "activeDays" | "longestStreak" | "months"> {
-  const months = new Array<number>(12).fill(0);
-  let activeDays = 0;
-  let streak = 0;
-  let longestStreak = 0;
-  for (const day of days) {
-    months[Number(day.date.slice(5, 7)) - 1] += day.count;
-    if (day.count > 0) {
-      activeDays++;
-      longestStreak = Math.max(longestStreak, ++streak);
-    } else {
-      streak = 0;
-    }
-  }
-  return { activeDays, longestStreak, months };
 }
 
 // ----------------------------------------------------------- recognition

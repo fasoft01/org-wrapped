@@ -4,7 +4,8 @@ import { PASS_DAYS, sealPass, unsealPass, type PassDays } from "@/lib/auth/team-
 import { getConfig } from "@/lib/config";
 import { AccessError, getOrgAccess } from "@/lib/data";
 import { GitHubError } from "@/lib/github/client";
-import { isValidLogin } from "@/lib/github/validate";
+import { isValidName } from "@/lib/github/validate";
+import { providerName } from "@/lib/provider";
 
 const DAY = 24 * 60 * 60;
 
@@ -23,8 +24,9 @@ export async function POST(request: NextRequest) {
   const org = typeof body?.org === "string" ? body.org : "";
   const to = typeof body?.to === "string" ? body.to.trim().replace(/^@/, "") : "";
   const days = PASS_DAYS.includes(body?.days as PassDays) ? (body!.days as PassDays) : null;
-  if (!isValidLogin(org) || !days) return fail(400, "That request didn't look right. Reload the page and try again.");
-  if (!isValidLogin(to)) return fail(400, "That doesn't look like a GitHub username.");
+  if (!isValidName(org, session.provider, "org") || !days)
+    return fail(400, "That request didn't look right. Reload the page and try again.");
+  if (!isValidName(to, session.provider, "user")) return fail(400, `That doesn't look like a ${providerName(session.provider)} username.`);
 
   let access;
   try {
@@ -39,7 +41,11 @@ export async function POST(request: NextRequest) {
   if (!member) return fail(400, `@${to} isn't a member of ${access.org.login}. Only members can open its dashboard.`);
   if (member.login.toLowerCase() === access.viewer.login.toLowerCase()) return fail(400, "You can already see everything.");
 
-  const value = await sealPass({ org: access.org.login, to: member.login, by: access.viewer.login }, getConfig().sessionSecret, days * DAY);
+  const value = await sealPass(
+    { org: access.org.login, to: member.login, by: access.viewer.login, provider: session.provider },
+    getConfig().sessionSecret,
+    days * DAY,
+  );
   const base = getConfig().baseUrl ?? request.nextUrl.origin;
   return NextResponse.json({
     url: new URL(`/api/team-pass?t=${encodeURIComponent(value)}`, base).toString(),

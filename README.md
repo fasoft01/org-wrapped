@@ -65,6 +65,16 @@ Copy the client ID and generate a client secret. OAuth apps can't read private h
 
 > If your organization restricts third-party apps, an owner approves the app once under **Organization settings → Third-party access**.
 
+### 1c. Optional: also sign in with GitLab
+
+On gitlab.com (or your own GitLab), go to **User settings → Applications** (or a group's **Settings → Applications**) and add an application:
+
+- **Redirect URI:** `https://wrapped.example.com/api/auth/callback` (the same callback as GitHub)
+- **Confidential:** yes
+- **Scopes:** `read_user` and `read_api` (both read-only)
+
+Set `GITLAB_CLIENT_ID` and `GITLAB_CLIENT_SECRET`, and `GITLAB_URL` for a self-hosted GitLab. The sign-in pages then offer **Continue with GitLab** beside GitHub. GitLab sign-ins get their own wrap and their groups' dashboards and leaderboards (subgroups included; group owners are the "admins"). Projects, showdowns, head-to-heads and username lookups stay GitHub-only for now.
+
 ### 2. Configure
 
 ```bash
@@ -82,6 +92,8 @@ openssl rand -base64 32   # paste as SESSION_SECRET
 | `WORK_START_HOUR`, `WORK_END_HOUR`, `WORK_DAYS`        | no                 | Working hours for "after hours". Default 8–18, Monday to Friday.                                                                                                                                                                                                                                                                  |
 | `PRODUCTION_BRANCHES`, `DEV_BRANCHES`                  | no                 | Branch names meaning production and development, in priority order. Defaults: `production,prod,main,master` and `dev,develop,development,staging`.                                                                                                                                                                                |
 | `NEXT_PUBLIC_REPO_URL`                                 | no                 | Repo link on the landing page. Set at build time.                                                                                                                                                                                                                                                                                 |
+| `GITLAB_CLIENT_ID` / `GITLAB_CLIENT_SECRET`            | for GitLab         | From the GitLab application (1c). Set both to add GitLab sign-in; leave both empty to stay GitHub-only.                                                                                                                                                                                                                           |
+| `GITLAB_URL`                                           | no                 | Your GitLab's address for a self-hosted instance, e.g. `https://gitlab.example.com`. Defaults to `https://gitlab.com`. Read at runtime.                                                                                                                                                                                           |
 | `GITHUB_APP_SLUG`                                      | with a GitHub App  | The app's URL name (`github.com/apps/<slug>`). Switches sign-in to the GitHub App: no scopes, read-only permissions, and organizations listed from where the app is installed.                                                                                                                                                    |
 | `GITHUB_PUBLIC_TOKEN`                                  | no                 | Turns on username lookups (`/u/<username>`, no sign-in). Must be a classic token with **no scopes**, so it only reads public data; the app checks this and refuses anything else. Lookups are rate limited and cached for an hour.                                                                                                |
 | `FEATURED_PROFILES`                                    | no                 | Comma-separated usernames for the landing page's avatar wall and featured cards (public data only; needs `GITHUB_PUBLIC_TOKEN`). Featured lookups don't count against a visitor's limit.                                                                                                                                          |

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession, type Session } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config";
 import { getProjectWrap, getTeamInvite, getViewer, getViewerOrgs, getWrap } from "@/lib/data";
-import { isValidLogin, parseYear } from "@/lib/github/validate";
+import { isValidName, parseYear } from "@/lib/github/validate";
 import { guarded } from "@/lib/guard";
 import { signInPath } from "@/lib/auth/return-to";
 import { projectPath } from "@/lib/wrap/projects";
@@ -39,7 +39,8 @@ export async function WrapLoader({
   return guarded(
     async () => {
       const who = login ?? (await getViewer(session)).login;
-      if (!isValidLogin(who)) return <DeniedNotice reason="user-not-found" />;
+      if (!isValidName(who, session.provider, "user")) return <DeniedNotice reason="user-not-found" />;
+      if (org && !isValidName(org, session.provider, "org")) return <DeniedNotice reason="org-not-found" />;
       const year = parseYear(typeof yearParam === "string" ? yearParam : undefined);
 
       if (org && project) {
@@ -65,6 +66,12 @@ export async function WrapLoader({
  * organizations are invited to add it.
  */
 async function inviteFor(session: Session): Promise<TeamInvite | undefined> {
+  if (session.provider === "gitlab") {
+    // GitLab sign-ins always see their groups: point straight at them.
+    const groups = await getViewerOrgs(session).catch(() => []);
+    if (!groups.length) return undefined;
+    return { orgs: groups, href: groups.length === 1 ? `/org/${groups[0].login}` : "/", kind: "open" };
+  }
   const { githubApp } = getConfig();
   if (!githubApp) {
     return session.access === "personal" ? { orgs: await getTeamInvite(session), href: signInPath("/", "org"), kind: "unlock" } : undefined;
