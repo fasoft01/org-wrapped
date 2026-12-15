@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Loader, TEAM_STEPS } from "@/components/loader";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { Leaderboard } from "@/components/dashboard/leaderboard";
 import { Awards, Kpi, TeamMonths } from "@/components/dashboard/widgets";
@@ -28,13 +29,16 @@ export default function OrgPage({ params, searchParams }: PageProps<"/org/[org]"
   return (
     <Suspense fallback={<DashboardSkeleton />}>
       {Promise.all([params, searchParams]).then(([{ org }, { year }]) => (
-        <Dashboard org={decodeURIComponent(org)} year={parseYear(year)} />
+        <Dashboard org={decodeURIComponent(org)} yearParam={year} />
       ))}
     </Suspense>
   );
 }
 
-async function Dashboard({ org, year }: { org: string; year: number }) {
+async function Dashboard({ org, yearParam }: { org: string; yearParam: string | string[] | undefined }) {
+  // The default year depends on today's date: read it only once this is a live request.
+  await connection();
+  const year = parseYear(yearParam);
   const path = `/org/${encodeURIComponent(org)}?year=${year}`;
   const session = await getSession();
   if (!session) redirect(signInPath(path, "org"));

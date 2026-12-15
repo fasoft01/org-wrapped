@@ -251,8 +251,8 @@ export const REPO_COMMITS = /* GraphQL */ `
 `;
 
 export const PULL_REQUEST_SEARCH = /* GraphQL */ `
-  query PullRequestSearch($q: String!, $after: String) {
-    search(query: $q, type: ISSUE, first: 100, after: $after) {
+  query PullRequestSearch($q: String!, $after: String, $first: Int!) {
+    search(query: $q, type: ISSUE, first: $first, after: $after) {
       pageInfo {
         hasNextPage
         endCursor

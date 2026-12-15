@@ -14,7 +14,7 @@ import type {
   RepositoryBranches,
   ReviewState,
 } from "../wrap/types";
-import { GitHubError, graphql, graphqlWithErrors, isOrgRestriction, mapLimit, type GraphQLResponse } from "./client";
+import { GitHubError, graphql, graphqlWithErrors, isGatewayFailure, isOrgRestriction, mapLimit, type GraphQLResponse } from "./client";
 import * as Q from "./queries";
 import { yearRange } from "./validate";
 
@@ -572,9 +572,19 @@ async function fetchPullRequests(
   const q = `is:pr author:${login} created:${range.fromDate}..${range.toDate}${org ? ` org:${org}` : ""}`;
   const items: RawPullRequest[] = [];
   let after: string | null = null;
-  for (let page = 0; page < MAX_PR_PAGES; page++) {
+  // Each pull request asks for its line counts, which GitHub computes on the fly: a full page of
+  // big PRs can time out (502). Then the same page is asked for in smaller pieces.
+  let first = 100;
+  for (let page = 0; page < MAX_PR_PAGES * 4; page++) {
+    let data: { search: Connection<Partial<Node>> };
+    try {
+      data = await graphql(token, Q.PULL_REQUEST_SEARCH, { q, after, first });
+    } catch (error) {
+      if (!isGatewayFailure(error) || first <= 25) throw error;
+      first = Math.max(25, first / 2);
+      continue;
+    }
     // Non-PR search hits come back as empty objects.
-    const data: { search: Connection<Partial<Node>> } = await graphql(token, Q.PULL_REQUEST_SEARCH, { q, after });
     for (const n of present(data.search.nodes)) {
       if (isPullRequest(n)) items.push({ ...n, repository: n.repository.nameWithOwner });
     }

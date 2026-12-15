@@ -184,3 +184,34 @@ describe("organization access restrictions", async () => {
     await expect(fetchOrganization("token", "nope")).resolves.toBeNull();
   });
 });
+
+describe("GitHub gateway timeouts", async () => {
+  const { graphql } = await import("./client");
+
+  it("are retried, so one slow answer doesn't drop a part of the wrap", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(json({ data: { ok: true } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = graphql("token", "query { ok }");
+    await vi.runAllTimersAsync();
+    await expect(pending).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("still fail after the retries run out", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("bad gateway", { status: 502 })),
+    );
+    const pending = graphql("token", "query { ok }");
+    const settled = expect(pending).rejects.toMatchObject({ kind: "unknown", message: "GitHub returned 502." });
+    await vi.runAllTimersAsync();
+    await settled;
+    vi.useRealTimers();
+  });
+});

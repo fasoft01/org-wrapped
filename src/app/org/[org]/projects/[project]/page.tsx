@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Loader, PROJECT_STEPS } from "@/components/loader";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { Leaderboard } from "@/components/dashboard/leaderboard";
 import { Awards, Kpi, TeamMonths } from "@/components/dashboard/widgets";
@@ -28,14 +29,27 @@ export default function ProjectPage({ params, searchParams }: PageProps<"/org/[o
           org={decodeURIComponent(org)}
           slug={decodeURIComponent(project)}
           repos={typeof repos === "string" ? repos : undefined}
-          year={parseYear(year)}
+          yearParam={year}
         />
       ))}
     </Suspense>
   );
 }
 
-async function ProjectDashboard({ org, slug, repos, year }: { org: string; slug: string; repos?: string; year: number }) {
+async function ProjectDashboard({
+  org,
+  slug,
+  repos,
+  yearParam,
+}: {
+  org: string;
+  slug: string;
+  repos?: string;
+  yearParam: string | string[] | undefined;
+}) {
+  // The default year depends on today's date: read it only once this is a live request.
+  await connection();
+  const year = parseYear(yearParam);
   const path = `/org/${encodeURIComponent(org)}/projects/${encodeURIComponent(slug)}?${new URLSearchParams({ ...(repos ? { repos } : {}), year: String(year) })}`;
   const session = await getSession();
   if (!session) redirect(signInPath(path, "org"));

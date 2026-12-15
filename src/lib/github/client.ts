@@ -45,7 +45,7 @@ export async function graphqlWithErrors<T>(
   query: string,
   variables: Record<string, unknown> = {},
 ): Promise<GraphQLResponse<T>> {
-  const response = await fetch(ENDPOINT, {
+  const response = await postWithRetry(ENDPOINT, {
     method: "POST",
     headers: {
       Authorization: `bearer ${token}`,
@@ -82,6 +82,26 @@ export async function graphqlWithErrors<T>(
     throw new GitHubError("unknown", first.message);
   }
   return body;
+}
+
+/** GitHub's gateway answers that are worth one more try: its GraphQL API times out under load. */
+const TRANSIENT = new Set([502, 503, 504]);
+const RETRY_DELAYS_MS = [400, 1200];
+
+/** fetch, retried after a short pause when GitHub answers 502/503/504. */
+async function postWithRetry(url: string, init: RequestInit): Promise<Response> {
+  let response = await fetch(url, init);
+  for (const delay of RETRY_DELAYS_MS) {
+    if (!TRANSIENT.has(response.status)) break;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    response = await fetch(url, init);
+  }
+  return response;
+}
+
+/** Whether a failure was GitHub's gateway giving up (a heavy query timing out), not a refusal. */
+export function isGatewayFailure(error: unknown): boolean {
+  return error instanceof GitHubError && error.kind === "unknown" && /GitHub returned 50[234]\./.test(error.message);
 }
 
 /** Whether GitHub's errors say the organization hasn't let this app in (see ORG_RESTRICTED). */
