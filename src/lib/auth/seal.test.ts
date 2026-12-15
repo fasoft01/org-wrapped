@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { issuedByCurrentClient, randomState, seal, unseal } from "./seal";
+import { issuedByCurrentClient, randomState, seal, sessionEnded, unseal } from "./seal";
 
 const SECRET = "a-very-long-test-secret-of-at-least-32-chars";
 const data = {
@@ -50,5 +50,18 @@ describe("issuedByCurrentClient", () => {
   it("signs out cookies that predate the client field once a GitHub App is in use", () => {
     expect(issuedByCurrentClient(data, "Iv23liApp", true)).toBe(false);
     expect(issuedByCurrentClient(data, "Ov23liOld", false)).toBe(true);
+  });
+});
+
+describe("sessionEnded", () => {
+  it("ends a session at its end time, and treats cookies without one as ended", () => {
+    expect(sessionEnded({ ...data, endsAt: 1000 }, 999)).toBe(false);
+    expect(sessionEnded({ ...data, endsAt: 1000 }, 1000)).toBe(true);
+    expect(sessionEnded(data, 0)).toBe(true);
+  });
+
+  it("survives sealing", async () => {
+    const withEnd = { ...data, endsAt: 1_900_000_000 };
+    expect(await unseal(await seal(withEnd, SECRET, 60), SECRET)).toEqual(withEnd);
   });
 });

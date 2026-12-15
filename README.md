@@ -45,7 +45,7 @@ Go to **GitHub → Settings → Developer settings → GitHub Apps → New GitHu
 
 - **Homepage URL:** your deployment URL, e.g. `https://wrapped.example.com`
 - **Callback URL:** `https://wrapped.example.com/api/auth/callback`; tick **Request user authorization (OAuth) during installation**
-- **Expire user authorization tokens:** on (tokens last 8 hours, like the session)
+- **Expire user authorization tokens:** on (tokens last 8 hours; the site's session is 2)
 - **Webhook:** untick **Active** (the app needs no events)
 - **Permissions**, all **Read-only**:
   - Repository → **Contents** (commit history: dates and counts; the app never reads files), **Metadata** (automatic), **Pull requests**
@@ -109,7 +109,7 @@ docker run -p 3000:3000 --env-file .env.local org-wrapped
 ## Privacy and security
 
 - **No database.** Results are cached in memory for 15 minutes per viewer, then dropped.
-- **Encrypted session.** The GitHub token is kept in an encrypted (A256GCM), `httpOnly`, `SameSite=Lax` cookie that expires after 8 hours.
+- **Encrypted session.** The GitHub token is kept in an encrypted (A256GCM), `httpOnly`, `SameSite=Lax` cookie. A session lasts 2 hours, then its GitHub token is revoked: at sign-out, on the next visit after it ends, or by a timer while the server is up.
 - **Read-only.** The token is only used for GraphQL reads.
 - **No ad trackers.** No cookies beyond sign-in, no third-party scripts and a strict Content-Security-Policy. Deployments on Vercel load Vercel's cookie-free [Web Analytics](https://vercel.com/docs/analytics) from their own domain to count anonymous page views, with no personal data. Self-hosted copies don't load it.
 - **Live globe, anonymous.** When PostHog is set up, starting a wrap sends one event through this server (the browser never loads PostHog): the kind of wrap, device type, referring site and the IP address, which PostHog turns into a city. No GitHub name, organization or repository is sent. The visitor id is a salted hash of IP and browser that changes every day, and no cookie is set.

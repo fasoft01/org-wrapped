@@ -19,6 +19,8 @@ export interface SessionData {
   access: AccessLevel;
   /** The GitHub client (OAuth app or GitHub App) that issued the token. Missing on older cookies. */
   clientId?: string;
+  /** When the session ends (unix seconds); the cookie outlives it so the token can be revoked then. */
+  endsAt?: number;
 }
 
 const ALG = "dir";
@@ -49,7 +51,7 @@ export async function unseal(value: string, secret: string): Promise<SessionData
       keyManagementAlgorithms: [ALG],
       contentEncryptionAlgorithms: [ENC],
     });
-    const { token, login, name, avatarUrl, access, clientId } = payload as Partial<SessionData>;
+    const { token, login, name, avatarUrl, access, clientId, endsAt } = payload as Partial<SessionData>;
     if (typeof token !== "string" || typeof login !== "string" || typeof avatarUrl !== "string") return null;
     return {
       token,
@@ -58,6 +60,7 @@ export async function unseal(value: string, secret: string): Promise<SessionData
       avatarUrl,
       access: access === "personal" ? "personal" : "org",
       ...(typeof clientId === "string" ? { clientId } : {}),
+      ...(typeof endsAt === "number" ? { endsAt } : {}),
     };
   } catch {
     return null;
@@ -72,6 +75,11 @@ export async function unseal(value: string, secret: string): Promise<SessionData
  */
 export function issuedByCurrentClient(data: SessionData, clientId: string, isGitHubApp: boolean): boolean {
   return data.clientId ? data.clientId === clientId : !isGitHubApp;
+}
+
+/** Whether the session is over. Cookies from before sessions had an end count as over. */
+export function sessionEnded(data: SessionData, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+  return data.endsAt === undefined || nowSeconds >= data.endsAt;
 }
 
 /** Random value for the OAuth `state` parameter (CSRF protection). */

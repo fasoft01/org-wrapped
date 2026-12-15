@@ -492,7 +492,10 @@ function Check() {
 function Privacy() {
   const points = [
     ["No database", "Nothing is written to disk. Results live in memory for 15 minutes, then they're gone."],
-    ["Encrypted session", "Your GitHub token sits in an encrypted, httpOnly cookie that expires after 8 hours."],
+    [
+      "Encrypted session",
+      "Your GitHub token sits in an encrypted, httpOnly cookie. Sessions last 2 hours, and signing out revokes the token at GitHub.",
+    ],
     [
       "No ad trackers",
       "No cookies beyond sign-in and no third-party scripts. The hosted site counts anonymous page views, cookie-free, and the live globe counts wraps by city, never by name. Check the source: it's all there.",
