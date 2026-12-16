@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { MakerCoffee } from "@/components/maker-coffee";
 import { TimeLeft } from "@/components/showdown/showdown-live";
 import { listShowdowns, type ShowdownSummary } from "@/lib/showdown/service";
 
@@ -34,6 +35,7 @@ export default function ShowdownsPage() {
         <Suspense fallback={<ListSkeleton />}>
           <Lists />
         </Suspense>
+        <MakerCoffee className="mt-6" />
       </div>
     </main>
   );

@@ -5,6 +5,7 @@ import { ShowdownLobby } from "@/components/showdown/showdown-lobby";
 import { ShowdownResults } from "@/components/showdown/showdown-results";
 import { RefreshSoon } from "@/components/showdown/showdown-live";
 import { Loader } from "@/components/loader";
+import { MakerCoffee } from "@/components/maker-coffee";
 import { getGitHubSession } from "@/lib/auth/session";
 import { getConfig } from "@/lib/config";
 import { hasEnded, isCode } from "@/lib/showdown/logic";
@@ -40,6 +41,7 @@ export default function ShowdownPage({ params }: PageProps<"/s/[code]">) {
       >
         <Showdown params={params} />
       </Suspense>
+      <MakerCoffee className="mx-auto max-w-5xl px-4 pb-14 sm:px-5" />
     </main>
   );
 }

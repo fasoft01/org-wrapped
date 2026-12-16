@@ -412,3 +412,138 @@ html {
     animation: none;
   }
 }
+
+/* The maker's card: a photo in orbit, a coffee moon, stars, aurora and a pointer-led tilt. */
+.maker-card {
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.25s ease-out;
+  transform-style: preserve-3d;
+}
+.maker-glow {
+  background: radial-gradient(420px circle at var(--gx, 30%) var(--gy, 40%), rgba(255, 216, 74, 0.16), transparent 60%);
+}
+.maker-halo {
+  background: conic-gradient(from 0deg, #ff4a1c, #ffd84a, #ff5c8a, #1f3cff, #ff4a1c);
+  filter: blur(18px);
+  opacity: 0.75;
+  animation: maker-spin 9s linear infinite;
+}
+.maker-orbit {
+  animation: maker-spin var(--orbit, 12s) linear infinite;
+}
+.maker-orbit-a {
+  --orbit: 9s;
+}
+.maker-orbit-b {
+  --orbit: 14s;
+  inset: 1.25rem;
+  animation-direction: reverse;
+}
+.maker-orbit-c {
+  --orbit: 6s;
+  inset: 2.5rem;
+}
+.maker-orbit-cup {
+  --orbit: 18s;
+}
+.maker-cup {
+  animation: maker-spin 18s linear infinite reverse; /* stays upright while it orbits */
+}
+.maker-steam {
+  animation: maker-steam 2.4s ease-in-out infinite;
+}
+.maker-steam-late {
+  animation-delay: 1.2s;
+}
+.maker-float {
+  animation: maker-float 6s ease-in-out infinite;
+}
+.maker-star {
+  animation: maker-twinkle 4s ease-in-out infinite;
+}
+.maker-aurora {
+  animation: maker-drift 14s ease-in-out infinite alternate;
+}
+.maker-aurora-late {
+  animation-delay: -7s;
+}
+.maker-shine {
+  background: linear-gradient(100deg, #ffd84a 20%, #fff 40%, #ff5c8a 55%, #ffd84a 75%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: maker-shine 5s linear infinite;
+}
+.maker-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: maker-sweep 3.5s ease-in-out infinite;
+}
+@keyframes maker-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes maker-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes maker-float {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes maker-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+@keyframes maker-drift {
+  to {
+    transform: translate(12%, 10%) scale(1.15);
+  }
+}
+@keyframes maker-shine {
+  to {
+    background-position: -250% 0;
+  }
+}
+@keyframes maker-sweep {
+  60%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maker-card {
+    transform: none;
+  }
+  .maker-halo,
+  .maker-orbit,
+  .maker-cup,
+  .maker-steam,
+  .maker-float,
+  .maker-star,
+  .maker-aurora,
+  .maker-shine,
+  .maker-cta::after {
+    animation: none;
+  }
+}
