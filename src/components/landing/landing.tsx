@@ -641,7 +641,7 @@ function Footer() {
           {/* eslint-disable-next-line @next/next/no-img-element -- a 24 px avatar */}
           <img src="/maker.jpg" alt="" width={24} height={24} className="size-6 rounded-full border border-[var(--line)] object-cover" />
           <span>
-            Org Wrapped · MIT licence · Built by <b className="text-[var(--fg)]">{AUTHOR.handle}</b> ({AUTHOR.name})
+            Org Wrapped · MIT licence · <b className="text-[var(--fg)]">{AUTHOR.handle}</b>
           </span>
         </div>
         <div className="flex gap-6">

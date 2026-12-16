@@ -73,7 +73,7 @@ export function MakerCoffee({ className = "" }: { className?: string }) {
           {/* eslint-disable-next-line @next/next/no-img-element -- a small, fixed photo; no optimizer needed */}
           <img
             src="/maker.jpg"
-            alt={`${AUTHOR.handle}, who built Org Wrapped`}
+            alt={AUTHOR.handle}
             width={400}
             height={400}
             className="maker-float relative size-40 rounded-full border-4 border-night object-cover ring-2 ring-sun/80 sm:size-44"
@@ -87,7 +87,9 @@ export function MakerCoffee({ className = "" }: { className?: string }) {
         </div>
 
         <div className="relative text-center @3xl:text-left">
-          <p className="font-mono text-xs tracking-[0.2em] text-sun uppercase">Behind the wrap · {AUTHOR.handle}</p>
+          <p className="font-mono text-xs tracking-[0.2em] text-sun">
+            <span className="uppercase">Behind the wrap</span> · {AUTHOR.handle}
+          </p>
           <h2 id="maker-coffee" className="display mt-3 text-[clamp(40px,6vw,68px)] leading-[0.92]">
             Enjoyed it? <span className="maker-shine">Leave a star.</span>
           </h2>
