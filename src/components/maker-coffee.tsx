@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type PointerEvent } from "react";
-import { AUTHOR, AUTHOR_LOGIN, AUTHOR_URL, COFFEE_URL } from "@/lib/site";
+import { AUTHOR, REPO_URL } from "@/lib/site";
 import { GitHubIcon } from "./ui";
 
 /** Fixed star positions, so server and browser draw the same sky. */
@@ -19,8 +19,7 @@ const PLANETS = [
 ];
 
 /**
- * The maker's card: a photo in orbit, a coffee cup for a moon, and a WhatsApp link with a review
- * already started. Tilts toward the pointer; holds still for anyone who prefers less motion.
+ * The maker's card: a photo in orbit, a coffee cup for a moon, and a link to star the repo. Tilts toward the pointer; holds still for anyone who prefers less motion.
  */
 export function MakerCoffee({ className = "" }: { className?: string }) {
   const card = useRef<HTMLDivElement>(null);
@@ -90,38 +89,42 @@ export function MakerCoffee({ className = "" }: { className?: string }) {
         <div className="relative text-center @3xl:text-left">
           <p className="font-mono text-xs tracking-[0.2em] text-sun uppercase">Behind the wrap · {AUTHOR.handle}</p>
           <h2 id="maker-coffee" className="display mt-3 text-[clamp(40px,6vw,68px)] leading-[0.92]">
-            Enjoyed it? <span className="maker-shine">Buy me a coffee.</span>
+            Enjoyed it? <span className="maker-shine">Leave a star.</span>
           </h2>
           <p className="mx-auto mt-4 max-w-md text-lg leading-relaxed text-paper/75 @3xl:mx-0">
-            Org Wrapped is made by one developer and a lot of late commits. A coffee keeps it going, and a review on WhatsApp makes my day:
-            tell me what you loved, or what to fix.
+            Org Wrapped is made by one developer, a lot of late commits and plenty of coffee. If your wrap made you smile, a star on GitHub
+            is the best way to say thanks.
           </p>
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3 @3xl:justify-start">
             <a
-              href={COFFEE_URL}
+              href={REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="maker-cta group relative inline-flex h-14 items-center gap-2.5 overflow-hidden rounded-full bg-[#25d366] px-7 text-lg font-bold text-ink transition hover:-translate-y-0.5 active:scale-[0.98]"
+              className="maker-cta group relative inline-flex h-14 items-center gap-2.5 overflow-hidden rounded-full bg-sun px-7 text-lg font-bold text-ink transition hover:-translate-y-0.5 active:scale-[0.98]"
             >
-              <WhatsAppIcon />
-              Coffee &amp; a review
-              <span aria-hidden="true" className="transition group-hover:translate-x-0.5">
-                →
-              </span>
-            </a>
-            <a
-              href={AUTHOR_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-14 items-center gap-2 rounded-full border border-white/25 px-6 font-semibold text-paper transition hover:border-white/60"
-            >
-              <GitHubIcon /> @{AUTHOR_LOGIN}
+              <GitHubIcon />
+              Star on GitHub
+              <StarIcon />
             </a>
           </div>
-          <p className="mt-4 font-mono text-xs text-paper/50">Opens WhatsApp with a message ready to send.</p>
+          <p className="mt-4 font-mono text-xs text-paper/50">It&apos;s free, takes a second, and helps other devs find it.</p>
         </div>
       </div>
     </section>
+  );
+}
+
+function StarIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="size-5 fill-ink/0 stroke-ink transition group-hover:scale-110 group-hover:fill-ink"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    >
+      <path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.5-4.2 6.1-.8z" />
+    </svg>
   );
 }
 
@@ -133,14 +136,6 @@ function CoffeeCup() {
       <path d="M6 12h17v6a7 7 0 0 1-7 7h-3a7 7 0 0 1-7-7z" fill="#121110" fillOpacity="0.12" />
       <path d="M23 14h2a3 3 0 0 1 0 6h-2.5" />
       <path d="M5 28h20" />
-    </svg>
-  );
-}
-
-function WhatsAppIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
-      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.7-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3Z" />
     </svg>
   );
 }
