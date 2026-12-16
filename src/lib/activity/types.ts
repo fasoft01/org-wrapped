@@ -9,6 +9,8 @@ export const RANGES = {
   day: { label: "24 hours", minutes: 24 * 60 },
   week: { label: "7 days", minutes: 7 * 24 * 60 },
   month: { label: "30 days", minutes: 30 * 24 * 60 },
+  // Every wrap ever started: what the globe shows by default, so it carries everyone who has come by.
+  all: { label: "All time", minutes: null },
 } as const;
 export type Range = keyof typeof RANGES;
 export const isRange = (value: unknown): value is Range => typeof value === "string" && value in RANGES;
