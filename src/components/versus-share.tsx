@@ -6,7 +6,24 @@ import { useState } from "react";
  * Sharing a match-up: the card image to a phone's share sheet (WhatsApp status, Instagram, X...)
  * where that's supported, saving it, or copying the link, which previews as the same card.
  */
-export function VersusShare({ imageHref, fileName, text }: { imageHref: string; fileName: string; text: string }) {
+export function VersusShare({
+  imageHref,
+  fileName,
+  text,
+  title = "Share the result",
+  blurb = "Post it on your status and tag whoever's next.",
+  label = "Share this match-up",
+  link,
+}: {
+  imageHref: string;
+  fileName: string;
+  text: string;
+  title?: string;
+  blurb?: string;
+  label?: string;
+  /** The page the shared text points to; this page by default. */
+  link?: string;
+}) {
   const [phase, setPhase] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<string | null>(null);
@@ -16,7 +33,7 @@ export function VersusShare({ imageHref, fileName, text }: { imageHref: string; 
     setStatus(message);
     setTimeout(() => setStatus(null), 2500);
   };
-  const message = () => `${text} ${window.location.href.replace(/[?&]recheck=1/, "")}`;
+  const message = () => `${text} ${link ? new URL(link, window.location.origin).href : window.location.href.replace(/[?&]recheck=1/, "")}`;
 
   const share = async () => {
     try {
@@ -41,16 +58,13 @@ export function VersusShare({ imageHref, fileName, text }: { imageHref: string; 
   };
 
   return (
-    <section
-      aria-label="Share this match-up"
-      className="grid gap-5 rounded-3xl bg-white/[0.04] p-5 ring-1 ring-white/10 sm:grid-cols-[220px_1fr] sm:p-6"
-    >
+    <section aria-label={label} className="grid gap-5 rounded-3xl bg-white/[0.04] p-5 ring-1 ring-white/10 sm:grid-cols-[220px_1fr] sm:p-6">
       <div className="relative mx-auto aspect-[4/5] w-44 overflow-hidden rounded-2xl bg-[#1d1b19] sm:w-full">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           key={src}
           src={src}
-          alt="The match-up as a share card"
+          alt={`${label}: the card`}
           onLoad={() => setPhase("ready")}
           onError={() => setPhase("failed")}
           className={`h-full w-full object-cover ${phase === "ready" ? "" : "invisible"}`}
@@ -75,8 +89,8 @@ export function VersusShare({ imageHref, fileName, text }: { imageHref: string; 
       </div>
 
       <div className="flex flex-col justify-center gap-3">
-        <h2 className="display text-2xl sm:text-3xl">Share the result</h2>
-        <p className="text-sm text-paper/70">Post it on your status and tag whoever&apos;s next.</p>
+        <h2 className="display text-2xl sm:text-3xl">{title}</h2>
+        <p className="text-sm text-paper/70">{blurb}</p>
         <div className="flex flex-wrap gap-3">
           <button onClick={share} className="h-12 rounded-full bg-vermilion px-6 font-bold text-white transition hover:brightness-110">
             Share

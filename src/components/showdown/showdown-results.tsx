@@ -4,6 +4,9 @@ import { isVerified, ordinal, type RankedPlayer, type Results, type Showdown } f
 import { VerifiedMark } from "./showdown-lobby";
 import { StandingRow } from "./showdown-board";
 import { InviteButton } from "./showdown-live";
+import { VersusShare } from "../versus-share";
+import { signInPath } from "@/lib/auth/return-to";
+import { shareLine, trophiesFrom, type Trophy } from "@/lib/showdown/trophies";
 
 const avatar = (p: RankedPlayer, size: number) => `${p.avatarUrl}${p.avatarUrl.includes("?") ? "&" : "?"}s=${size * 2}`;
 
@@ -29,6 +32,7 @@ export function ShowdownResults({ showdown, results, viewer }: { showdown: Showd
   const shareText = me
     ? `I came ${ordinal(me.place)} of ${ranking.length} in "${showdown.name}" on GitHub, nickname: ${me.nickname.title} 🏆`
     : `The results are in for "${showdown.name}" 🏆`;
+  const myTrophy = me ? trophiesFrom(showdown, results).find((t) => t.login === me.login) : undefined;
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-10 px-4 py-10 sm:px-5 sm:py-14">
@@ -63,6 +67,20 @@ export function ShowdownResults({ showdown, results, viewer }: { showdown: Showd
             >
               You came {ordinal(me.place)} of {ranking.length} · {me.nickname.title}
             </p>
+          )}
+
+          {myTrophy ? (
+            <MyCard trophy={myTrophy} />
+          ) : (
+            !viewer && (
+              <a
+                href={signInPath(`/s/${showdown.code}`, "personal", false, "github")}
+                className="flex w-full flex-col items-center gap-1 rounded-3xl border-2 border-dashed border-sun/50 px-6 py-6 text-center transition hover:bg-white/[0.04]"
+              >
+                <span className="font-bold text-sun">Played in this one? Claim your card →</span>
+                <span className="text-sm text-paper/70">Sign in with GitHub to see your place, awards and badges, and share them.</span>
+              </a>
+            )
           )}
 
           {rest.length > 0 && (
@@ -113,6 +131,39 @@ export function ShowdownResults({ showdown, results, viewer }: { showdown: Showd
         </>
       )}
     </div>
+  );
+}
+
+/** The signed-in player's own place, prizes and badges, and their card to share. */
+function MyCard({ trophy }: { trophy: Trophy }) {
+  return (
+    <section aria-label="Your card" className="flex w-full flex-col gap-4">
+      <h2 className="display text-center text-3xl">Your card</h2>
+      <div className="flex flex-wrap justify-center gap-2">
+        {trophy.badges.map((b) => (
+          <span key={b.id} className="rounded-full bg-white/[0.06] px-3 py-1 text-sm font-semibold ring-1 ring-white/10">
+            {b.emoji} {b.title}
+          </span>
+        ))}
+        {trophy.awards.map((a) => (
+          <span key={a.id} className="rounded-full bg-sun px-3 py-1 text-sm font-bold text-ink">
+            {a.emoji} {a.title}
+          </span>
+        ))}
+      </div>
+      <VersusShare
+        imageHref={`/api/card/showdown/${trophy.code}/${trophy.login}`}
+        fileName={`showdown-${trophy.code}-${trophy.login}`}
+        text={shareLine(trophy)}
+        title="Share your card"
+        blurb="Put it on your WhatsApp status: your place, nickname and prizes."
+        label="Your showdown card"
+        link={`/s/${trophy.code}`}
+      />
+      <Link href="/showdown/me" className="text-center text-sm text-paper/60 underline underline-offset-4 hover:text-paper">
+        All your showdown trophies →
+      </Link>
+    </section>
   );
 }
 

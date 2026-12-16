@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Satori renders plain <img>, not next/image. */
 import { ordinal, type Player, type RankedPlayer, type Results, type Showdown } from "../showdown/logic";
+import type { Trophy } from "../showdown/trophies";
 import { avatarAt, mix } from "./designs";
 
 /**
@@ -137,6 +138,98 @@ export function ShowdownPodiumCard({ showdown, results, site }: { showdown: Show
             </div>
           );
         })}
+      </div>
+    </Frame>
+  );
+}
+
+/**
+ * One player's card from a finished showdown, whatever their place: where they came, their
+ * nickname, their numbers, the side prizes they won and their badges. Made for a phone status.
+ */
+export function ShowdownPlayerCard({ trophy: t, site }: { trophy: Trophy; site: string }) {
+  const showdown = { code: t.code, name: t.name } as Showdown;
+  const podium = t.place <= 3;
+  const stats: [string, string][] =
+    t.mode === "sprint" && t.sprint
+      ? [
+          ["POINTS", t.sprint.points.toLocaleString("en")],
+          ["COMMITS", t.sprint.commits.toLocaleString("en")],
+          ["PRS OPENED", t.sprint.pullRequests.toLocaleString("en")],
+          ["REVIEWS", t.sprint.reviews.toLocaleString("en")],
+        ]
+      : [
+          ["CONTRIBUTIONS", t.stats.contributions.toLocaleString("en")],
+          ["LONGEST STREAK", `${t.stats.longestStreak}d`],
+          ["ACTIVE DAYS", t.stats.activeDays.toLocaleString("en")],
+          ["PRS MERGED", t.stats.pullRequestsMerged.toLocaleString("en")],
+        ];
+  return (
+    <Frame showdown={showdown} label={`${ordinal(t.place)} OF ${t.of}`} site={site}>
+      <div style={{ display: "flex", alignItems: "center", marginTop: 44 }}>
+        <img
+          alt=""
+          src={avatarAt(t.avatarUrl, 320)}
+          width={170}
+          height={170}
+          style={{ borderRadius: 85, border: `8px solid ${podium ? SUN : PANEL}` }}
+        />
+        <div style={{ display: "flex", flexDirection: "column", marginLeft: 36, flex: 1 }}>
+          <div style={{ display: "flex", fontSize: 44, fontWeight: 700 }}>
+            @{t.login.length > 18 ? `${t.login.slice(0, 17)}…` : t.login}
+          </div>
+          <div style={{ display: "flex", fontSize: 40, color: SUN, marginTop: 8 }}>{t.nickname.title}</div>
+        </div>
+        <div style={{ ...DISPLAY, display: "flex", fontSize: 150, lineHeight: 1, color: podium ? SUN : PAPER }}>{ordinal(t.place)}</div>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", marginTop: 44 }}>
+        {stats.map(([label, value], i) => (
+          <div
+            key={label}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              width: 452,
+              padding: "26px 32px",
+              background: PANEL,
+              borderRadius: 28,
+              marginRight: i % 2 === 0 ? 24 : 0,
+              marginTop: i >= 2 ? 24 : 0,
+            }}
+          >
+            <div style={{ ...MONO, display: "flex", fontSize: 22, color: MUTED }}>{label}</div>
+            <div style={{ ...DISPLAY, display: "flex", fontSize: 72, marginTop: 4 }}>{value}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 36 }}>
+        {t.awards.slice(0, 3).map((a) => (
+          <div key={a.id} style={{ display: "flex", alignItems: "center", fontSize: 36, marginTop: 10 }}>
+            <div style={{ display: "flex", marginRight: 18 }}>{a.emoji}</div>
+            <div style={{ display: "flex", fontWeight: 700 }}>{a.title}</div>
+            <div style={{ display: "flex", color: MUTED, marginLeft: 16 }}>{a.detail}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", marginTop: 28 }}>
+        {t.badges.map((b) => (
+          <div
+            key={b.id}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              fontSize: 30,
+              padding: "12px 24px",
+              borderRadius: 999,
+              background: b.id === "champion" ? SUN : PANEL,
+              color: b.id === "champion" ? INK : PAPER,
+              marginRight: 14,
+              marginTop: 12,
+            }}
+          >
+            {b.emoji} {b.title}
+          </div>
+        ))}
       </div>
     </Frame>
   );
