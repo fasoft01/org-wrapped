@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Range, Snapshot, Totals } from "@/lib/activity/types";
 
-const POLL_MS: Record<Range, number> = { live: 20_000, day: 60_000, week: 120_000, month: 300_000 };
+const POLL_MS: Record<Range, number> = { live: 20_000, day: 60_000, week: 120_000, month: 300_000, all: 300_000 };
 
 /** The globe's data for a range, refreshed while the tab is visible. */
 export function useActivity(range: Range) {

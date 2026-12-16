@@ -6,9 +6,9 @@ import { Globe } from "./globe";
 import { TickerTape, toCountries, toPings, toPins } from "./live-board";
 import { useActivity, useTotals } from "./use-activity";
 
-/** The landing page's window onto /live: today's globe, the all-time numbers and the ticker tape. */
+/** The landing page's window onto /live: every wrap on the globe, the all-time numbers and the ticker tape. */
 export function LiveSection() {
-  const { snapshot } = useActivity("day");
+  const { snapshot } = useActivity("all");
   const live = useActivity("live").snapshot;
   const totals = useTotals();
   const pins = useMemo(() => toPins(snapshot), [snapshot]);
@@ -35,7 +35,7 @@ export function LiveSection() {
             The world is <span className="text-vermilion">unwrapping.</span>
           </h2>
           <p className="mt-4 text-lg text-[var(--muted)]">
-            Every sticker on the globe is a city where someone opened their year today. Spin it.
+            Every sticker on the globe is a city where someone has opened their wrap. Spin it.
           </p>
           <p className="mt-8 font-mono text-xs tracking-[0.14em] text-[var(--muted)] uppercase">All time</p>
           <div className="mt-3 flex flex-wrap gap-4">

@@ -38,7 +38,7 @@ const CITIES: [string, string, string, number, number, number][] = [
 const SOURCES = ["Direct", "Direct", "Direct", "GitHub", "GitHub", "X", "LinkedIn", "Google", "WhatsApp", "Reddit", "Hacker News"];
 const DEVICES: Device[] = ["Desktop", "Desktop", "Desktop", "Phone", "Phone", "Tablet"];
 const KINDS: Kind[] = ["year", "year", "year", "year", "member", "project", "versus", "demo", "demo"];
-const PER_RANGE: Record<Range, number> = { live: 14, day: 160, week: 900, month: 3200 };
+const PER_RANGE: Record<Range, number> = { live: 14, day: 160, week: 900, month: 3200, all: 5200 };
 
 /** A small seeded generator, so the sample doesn't jump around between polls. */
 function rng(seed: number) {
@@ -62,7 +62,7 @@ export function sampleEvents(range: Range, now: Date): ActivityEvent[] {
   const minute = Math.floor(now.getTime() / 60_000);
   const rand = rng(minute * 7 + range.length);
   const totalWeight = CITIES.reduce((sum, c) => sum + c[5], 0);
-  const span = RANGES[range].minutes * 60_000;
+  const span = (RANGES[range].minutes ?? 90 * 24 * 60) * 60_000;
   const count = PER_RANGE[range];
   const visitors = Math.max(6, Math.round(count * 0.7));
   return Array.from({ length: count }, () => {

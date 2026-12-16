@@ -81,12 +81,13 @@ const DEVICES: Device[] = ["Phone", "Tablet", "Desktop"];
 /** The range's wrap_started events, newest first, read with HogQL. */
 export async function queryEvents(config: PostHogConfig, range: Range): Promise<{ events: ActivityEvent[]; truncated: boolean }> {
   const minutes = RANGES[range].minutes;
+  const since = minutes === null ? "" : ` AND timestamp > now() - toIntervalMinute(${minutes})`;
   const query = `
     SELECT timestamp, distinct_id, properties.kind, properties.device, properties.source,
            properties.$geoip_city_name, properties.$geoip_country_code, properties.$geoip_country_name,
            properties.$geoip_latitude, properties.$geoip_longitude, properties.time_zone
     FROM events
-    WHERE event = '${EVENT}' AND timestamp > now() - toIntervalMinute(${minutes})
+    WHERE event = '${EVENT}'${since}
     ORDER BY timestamp DESC
     LIMIT ${QUERY_LIMIT}`;
   const response = await fetch(`${config.apiHost}/api/projects/${config.projectId}/query/`, {

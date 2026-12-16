@@ -18,7 +18,7 @@ export async function anonymousVisitor(ip: string, userAgent: string, now = new 
 }
 
 /** How long one PostHog answer is reused: everyone polling shares one query. */
-const TTL_MS: Record<Range, number> = { live: 15_000, day: 60_000, week: 5 * 60_000, month: 10 * 60_000 };
+const TTL_MS: Record<Range, number> = { live: 15_000, day: 60_000, week: 5 * 60_000, month: 10 * 60_000, all: 10 * 60_000 };
 
 interface Entry {
   value: Promise<Snapshot>;

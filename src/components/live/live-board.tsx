@@ -11,6 +11,7 @@ const RANGE_TABS: { range: Range; label: string }[] = [
   { range: "day", label: "Today" },
   { range: "week", label: "Week" },
   { range: "month", label: "Month" },
+  { range: "all", label: "All time" },
 ];
 
 export function toPins(snapshot: Snapshot | null): GlobePin[] {
@@ -68,7 +69,7 @@ function Headline({ snapshot, range }: { snapshot: Snapshot | null; range: Range
       in {big(places)} {places === 1 ? "country" : "countries"}
     </>
   );
-  const when = { live: "Right now", day: "Today", week: "This week", month: "This month" }[range];
+  const when = { live: "Right now", day: "Today", week: "This week", month: "This month", all: "So far" }[range];
   return (
     <h1 className="display max-w-4xl text-[clamp(40px,6.4vw,88px)] leading-[0.9]">
       {range === "live" ? (
@@ -95,8 +96,11 @@ function Headline({ snapshot, range }: { snapshot: Snapshot | null; range: Range
 export function LiveBoard() {
   const [range, setRange] = useState<Range>("live");
   const { snapshot, error } = useActivity(range);
-  const pins = useMemo(() => toPins(snapshot), [snapshot]);
-  const countries = useMemo(() => toCountries(snapshot), [snapshot]);
+  // The globe carries every wrap ever started, whichever range is picked; the range drives the
+  // headline, the tallies and the tape, and its newest wraps ping on the globe.
+  const everyone = useActivity("all").snapshot;
+  const pins = useMemo(() => toPins(everyone), [everyone]);
+  const countries = useMemo(() => toCountries(everyone), [everyone]);
   const pings = useMemo(() => toPings(snapshot), [snapshot]);
 
   return (
