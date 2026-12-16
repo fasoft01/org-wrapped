@@ -74,6 +74,16 @@ export interface FeedItem {
   lon: number | null;
 }
 
+/** Everything since the first wrap: counts only, for the landing page's cards. */
+export interface Totals {
+  sample: boolean;
+  generatedAt: string;
+  wraps: number;
+  /** Distinct visitor ids. One id lasts a UTC day, so someone back on another day counts again. */
+  people: number;
+  countries: number;
+}
+
 export interface Snapshot {
   range: Range;
   /** Made-up data, shown while analytics isn't connected. */

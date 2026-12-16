@@ -10,6 +10,7 @@ import { GitHubIcon, GitLabIcon } from "../ui";
 import { CommitField } from "../effects/commit-field";
 import { CopyBlock } from "./copy-block";
 import { LiveSection } from "../live/live-section";
+import { MakerCoffee } from "../maker-coffee";
 
 const SIGN_IN_ERRORS: Record<string, string> = {
   denied: "Sign-in was cancelled.",
@@ -56,6 +57,7 @@ export function Landing({
         <SelfHost />
         <Privacy />
         <Faq />
+        <MakerCoffee className="px-4 pb-20 sm:px-6" />
         <FinalCta />
       </main>
       <Footer />
@@ -636,6 +638,8 @@ function Footer() {
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-[var(--muted)] sm:px-6">
         <div className="flex items-center gap-2.5">
           <LogoMark className="size-6" />
+          {/* eslint-disable-next-line @next/next/no-img-element -- a 24 px avatar */}
+          <img src="/maker.jpg" alt="" width={24} height={24} className="size-6 rounded-full border border-[var(--line)] object-cover" />
           <span>
             Org Wrapped · MIT licence · Built by <b className="text-[var(--fg)]">{AUTHOR.handle}</b> ({AUTHOR.name})
           </span>

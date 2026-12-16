@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Range, Snapshot } from "@/lib/activity/types";
+import type { Range, Snapshot, Totals } from "@/lib/activity/types";
 
 const POLL_MS: Record<Range, number> = { live: 20_000, day: 60_000, week: 120_000, month: 300_000 };
 
@@ -63,4 +63,37 @@ export function ago(iso: string, now: number): string {
   if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
   const days = Math.round(hours / 24);
   return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+/** All-time counts, loaded once and refreshed every five minutes while the tab is visible. */
+export function useTotals() {
+  const [totals, setTotals] = useState<Totals | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      try {
+        const body = (await (await fetch("/api/activity/totals")).json()) as Totals | { error: string };
+        if (alive && !("error" in body)) setTotals(body);
+      } catch {
+        // Keep the last numbers; the next poll tries again.
+      }
+      if (alive) timer = setTimeout(load, 5 * 60_000);
+    };
+    const onVisible = () => {
+      if (!document.hidden) void load();
+    };
+    void load();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  return totals;
 }

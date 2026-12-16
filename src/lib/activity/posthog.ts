@@ -1,6 +1,6 @@
 import "server-only";
 import { locate } from "./timezone";
-import { RANGES, isKind, type ActivityEvent, type Device, type Range } from "./types";
+import { RANGES, isKind, type ActivityEvent, type Device, type Range, type Totals } from "./types";
 
 /**
  * PostHog, reached only from this server: the browser never loads PostHog's script, so the
@@ -96,9 +96,7 @@ export async function queryEvents(config: PostHogConfig, range: Range): Promise<
     signal: AbortSignal.timeout(15_000),
     cache: "no-store",
   });
-  if (!response.ok) throw new Error(`PostHog query answered ${response.status}${await reason(response)}`);
-  const body = (await response.json()) as { results?: unknown[][] };
-  const rows = Array.isArray(body.results) ? body.results : [];
+  const rows = await hogqlRows(response);
   const events = rows.flatMap((row): ActivityEvent[] => {
     const [at, visitor, kind, device, source, city, country, countryName, lat, lon, zone] = row;
     const when = str(at);
@@ -120,4 +118,27 @@ export async function queryEvents(config: PostHogConfig, range: Range): Promise<
     ];
   });
   return { events, truncated: rows.length >= QUERY_LIMIT };
+}
+
+/** Every wrap_started ever, counted by PostHog rather than read back event by event. */
+export async function queryTotals(config: PostHogConfig): Promise<Omit<Totals, "sample" | "generatedAt">> {
+  const query = `
+    SELECT count(), uniq(distinct_id), uniqIf(properties.$geoip_country_code, notEmpty(properties.$geoip_country_code))
+    FROM events
+    WHERE event = '${EVENT}'`;
+  const response = await fetch(`${config.apiHost}/api/projects/${config.projectId}/query/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
+    body: JSON.stringify({ query: { kind: "HogQLQuery", query }, name: "org-wrapped all-time totals" }),
+    signal: AbortSignal.timeout(15_000),
+    cache: "no-store",
+  });
+  const [wraps, people, countries] = (await hogqlRows(response))[0] ?? [];
+  return { wraps: num(wraps) ?? 0, people: num(people) ?? 0, countries: num(countries) ?? 0 };
+}
+
+async function hogqlRows(response: Response): Promise<unknown[][]> {
+  if (!response.ok) throw new Error(`PostHog query answered ${response.status}${await reason(response)}`);
+  const body = (await response.json()) as { results?: unknown[][] };
+  return Array.isArray(body.results) ? body.results : [];
 }

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { LogoMark } from "@/components/brand";
 import { OpenWrapForm } from "@/components/open-wrap-form";
 import { Landing } from "@/components/landing/landing";
+import { MakerCoffee } from "@/components/maker-coffee";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Avatar, Panel } from "@/components/ui";
@@ -133,6 +134,7 @@ async function SignedIn({ session }: { session: Session }) {
             </Panel>
           </>
         )}
+        <MakerCoffee className="mt-16" />
       </main>
       <SiteFooter />
     </>
@@ -185,6 +187,7 @@ async function PersonalHome({ session }: { session: Session }) {
             </a>
           </Panel>
         </section>
+        <MakerCoffee className="mt-16" />
       </main>
       <SiteFooter />
     </>

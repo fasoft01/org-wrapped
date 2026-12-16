@@ -1,8 +1,8 @@
 import "server-only";
-import { posthogConfig, queryEvents } from "./posthog";
+import { posthogConfig, queryEvents, queryTotals } from "./posthog";
 import { sampleEvents } from "./sample";
 import { summarize } from "./summarize";
-import type { Range, Snapshot } from "./types";
+import type { Range, Snapshot, Totals } from "./types";
 
 /**
  * An anonymous visitor id: a hash of the connection and browser that changes every UTC day,
@@ -53,5 +53,33 @@ export async function getSnapshot(range: Range, now = new Date()): Promise<Snaps
     ),
   };
   snapshots.set(range, entry);
+  return entry.value;
+}
+
+const TOTALS_TTL_MS = 5 * 60_000;
+let totals: { value: Promise<Totals>; expires: number; good?: Totals } | undefined;
+
+/** All-time counts for the landing page, one PostHog query shared by everyone for five minutes. */
+export async function getTotals(now = new Date()): Promise<Totals> {
+  const config = posthogConfig();
+  if (!config) {
+    const month = summarize(sampleEvents("month", now), "month", { sample: true, truncated: false, now });
+    return { sample: true, generatedAt: now.toISOString(), wraps: month.wraps, people: month.people, countries: month.countries.length };
+  }
+  if (totals && totals.expires > now.getTime()) return totals.value;
+
+  const entry: NonNullable<typeof totals> = {
+    expires: now.getTime() + TOTALS_TTL_MS,
+    good: totals?.good,
+    value: queryTotals(config).then(
+      (counts) => (entry.good = { sample: false, generatedAt: new Date().toISOString(), ...counts }),
+      (error: unknown) => {
+        entry.expires = Date.now() + 5_000;
+        if (entry.good) return entry.good;
+        throw error;
+      },
+    ),
+  };
+  totals = entry;
   return entry.value;
 }
