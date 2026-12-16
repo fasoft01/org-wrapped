@@ -25,12 +25,20 @@ export default function ShowdownsPage() {
               Dev groups racing on GitHub. Jump into one, watch the leaderboard live, or start your own.
             </p>
           </div>
-          <Link
-            href="/showdown/new"
-            className="inline-flex h-14 shrink-0 items-center justify-center rounded-full bg-vermilion px-7 text-lg font-bold text-white transition hover:brightness-110 active:scale-[0.98]"
-          >
-            Start a showdown →
-          </Link>
+          <div className="flex shrink-0 flex-col items-stretch gap-3 sm:items-end">
+            <Link
+              href="/showdown/new"
+              className="inline-flex h-14 items-center justify-center rounded-full bg-vermilion px-7 text-lg font-bold text-white transition hover:brightness-110 active:scale-[0.98]"
+            >
+              Start a showdown →
+            </Link>
+            <Link
+              href="/showdown/me"
+              className="inline-flex h-12 items-center justify-center rounded-full bg-white/10 px-6 font-bold ring-1 ring-white/20 transition hover:bg-white/15"
+            >
+              🏆 Your trophies
+            </Link>
+          </div>
         </header>
         <Suspense fallback={<ListSkeleton />}>
           <Lists />

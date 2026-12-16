@@ -11,8 +11,8 @@ import { upstreamAvatar } from "@/lib/avatar";
 import { isValidLogin, isValidName, parseYear } from "@/lib/github/validate";
 import { ShareCard } from "@/lib/share-card/designs";
 import { VersusCard } from "@/lib/share-card/versus";
-import { ShowdownInviteCard, ShowdownPodiumCard } from "@/lib/share-card/showdown";
-import { loadShowdown, revealResults } from "@/lib/showdown/service";
+import { ShowdownInviteCard, ShowdownPlayerCard, ShowdownPodiumCard } from "@/lib/share-card/showdown";
+import { loadShowdown, revealResults, trophyIn } from "@/lib/showdown/service";
 import { getConfig } from "@/lib/config";
 import { parseProvider } from "@/lib/provider";
 import { parseCardOptions } from "@/lib/share-card/options";
@@ -26,6 +26,7 @@ import { computeWrap, type Wrap } from "@/lib/wrap";
  *   /api/card/{org}/{login}?year=2026
  *   /api/card/vs/<a>/<b>?year=2026   (head to head, public lookups, no sign-in)
  *   /api/card/showdown/<code>        (the invite before the reveal, the podium after)
+ *   /api/card/showdown/<code>/<login> (one player's place, nickname, stats and prizes, once it's over)
  * Any of them takes ?style=poster|bento|terminal&color=vermilion|cobalt|sun|pink|ink.
  * Same access rules as the wrap pages.
  */
@@ -37,6 +38,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/c
 
   if (slug.length === 3 && slug[0] === "vs") return versusCard(request, slug[1], slug[2], year);
   if (slug.length === 2 && slug[0] === "showdown") return showdownCard(request, slug[1].toUpperCase());
+  if (slug.length === 3 && slug[0] === "showdown") return showdownPlayerCard(request, slug[1].toUpperCase(), slug[2]);
 
   let wrap: Wrap;
   if (slug.length === 1 && slug[0] === "demo") {
@@ -128,6 +130,24 @@ async function showdownCard(request: NextRequest, code: string): Promise<Respons
       // The invite changes as people join; the podium never changes once it's out.
       "Cache-Control": results ? "public, max-age=86400" : "public, max-age=120",
       "Content-Disposition": `inline; filename="showdown-${code}.png"`,
+    },
+  });
+}
+
+/** One player's card from a finished showdown. Public: the results page already shows all of it. */
+async function showdownPlayerCard(request: NextRequest, code: string, login: string): Promise<Response> {
+  if (!isValidLogin(login)) return new Response("Not found.", { status: 404 });
+  const trophy = await trophyIn(code, login);
+  if (!trophy) return new Response("Not found.", { status: 404 });
+  const site = new URL(getConfig().baseUrl ?? request.nextUrl.origin).host;
+  return new ImageResponse(<ShowdownPlayerCard trophy={trophy} site={site} />, {
+    width: 1080,
+    height: 1350,
+    fonts: await loadFonts(),
+    headers: {
+      // Final results never change.
+      "Cache-Control": "public, max-age=86400",
+      "Content-Disposition": `inline; filename="showdown-${code}-${trophy.login}.png"`,
     },
   });
 }

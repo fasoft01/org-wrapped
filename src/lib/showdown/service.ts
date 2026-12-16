@@ -27,6 +27,7 @@ import {
   USERNAME_JOINS_PER_VISITOR,
 } from "./logic";
 import { showdownStore, type ShowdownStore } from "./store";
+import { byNewest, trophiesFrom, type Trophy } from "./trophies";
 
 export class ShowdownError extends Error {
   constructor(
@@ -170,7 +171,54 @@ export async function revealResults(showdown: Showdown, players: Player[], store
   }
   const results = computeResults(showdown, players, scores, Date.now());
   await store.saveResults(showdown.code, results, ttlFor(showdown));
+  await store.saveTrophies(trophiesFrom(showdown, results), TROPHY_TTL_SECONDS);
   return results;
+}
+
+/** How long a player's trophies are kept: well past the showdown, which goes 30 days after its end. */
+const TROPHY_TTL_SECONDS = 365 * 24 * 3600;
+const BACKFILLED = "sd:trophies:backfilled:v1";
+
+/**
+ * Trophies started being filed at the reveal after some showdowns had already finished. The first
+ * time anyone looks, every finished showdown still in the store files its players' trophies too
+ * (revealing it first if nobody has opened it since it ended). Safe to repeat.
+ */
+async function backfillTrophies(store: ShowdownStore): Promise<void> {
+  if (await store.isFlagged(BACKFILLED)) return;
+  if (!(await store.lock("trophies", 300, "backfill"))) return;
+  const now = Date.now();
+  for (const code of await store.allCodes()) {
+    if (!isCode(code)) continue;
+    const showdown = await store.get(code);
+    if (!showdown || now < showdown.endsAt) continue;
+    const results = (await store.results(code)) ?? (await revealResults(showdown, await store.players(code), store));
+    if (results) await store.saveTrophies(trophiesFrom(showdown, results), TROPHY_TTL_SECONDS);
+  }
+  await store.setFlag(BACKFILLED);
+}
+
+/** Everything a player has won, newest showdown first. Null when showdowns are off. */
+export async function trophiesOf(login: string): Promise<Trophy[] | null> {
+  const store = showdownStore();
+  if (!store) return null;
+  await backfillTrophies(store);
+  return (await store.trophies(login)).sort(byNewest);
+}
+
+/** One player's trophy from one finished showdown, for their card. */
+export async function trophyIn(code: string, login: string): Promise<Trophy | null> {
+  const loaded = await loadShowdown(code);
+  if (!loaded) {
+    // The showdown has expired; what the player won is kept longer.
+    const store = showdownStore();
+    if (!store || !isCode(code)) return null;
+    return (await store.trophies(login)).find((t) => t.code === code) ?? null;
+  }
+  if (Date.now() < loaded.showdown.endsAt) return null;
+  const results = await revealResults(loaded.showdown, loaded.players, loaded.store);
+  if (!results) return null;
+  return trophiesFrom(loaded.showdown, results).find((t) => t.login.toLowerCase() === login.toLowerCase()) ?? null;
 }
 
 /** How old a running sprint's standings may get: each refresh reads every player's events. */

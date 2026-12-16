@@ -1,5 +1,6 @@
 import "server-only";
 import type { Player, Results, Showdown } from "./logic";
+import type { Trophy } from "./trophies";
 
 /**
  * Where showdowns live. The site has no database, and players join over hours, so showdowns need
@@ -9,8 +10,9 @@ import type { Player, Results, Showdown } from "./logic";
  *
  * Keys: sd:<code> (settings), sd:<code>:players (hash of login → player),
  * sd:<code>:results, sd:<code>:lock (one reveal at a time), sd:<code>:live (a running sprint's
- * standings, a few minutes old at most), sd:made:<login>:<day> (creation limit).
- * Every key expires a while after the showdown ends.
+ * standings, a few minutes old at most), sd:made:<login>:<day> (creation limit),
+ * sd:trophies:<login> (hash of code → what that player won, kept for a year so it outlives the showdown).
+ * Every showdown key expires a while after the showdown ends.
  */
 export interface ShowdownStore {
   create(showdown: Showdown, ttlSeconds: number): Promise<boolean>;
@@ -35,6 +37,15 @@ export interface ShowdownStore {
   setJSON(code: string, name: string, value: unknown, ttlSeconds: number): Promise<void>;
   /** Adds one to a counter that resets after `ttlSeconds`, and returns the new count. */
   bump(key: string, ttlSeconds: number): Promise<number>;
+  /** Files each player's trophy from a finished showdown. */
+  saveTrophies(trophies: Trophy[], ttlSeconds: number): Promise<void>;
+  /** Everything one player has won, any order. */
+  trophies(login: string): Promise<Trophy[]>;
+  /** Every showdown code still in the store, listed or not. */
+  allCodes(): Promise<string[]>;
+  /** Sets a flag that never expires; true if it wasn't set before. */
+  setFlag(key: string): Promise<boolean>;
+  isFlagged(key: string): Promise<boolean>;
 }
 
 type Command = (string | number)[];
@@ -141,6 +152,41 @@ class UpstashStore implements ShowdownStore {
     ]);
     return count;
   }
+  async saveTrophies(trophies: Trophy[], ttl: number) {
+    if (trophies.length === 0) return;
+    await this.run(
+      trophies.flatMap((t): Command[] => {
+        const key = `sd:trophies:${t.login.toLowerCase()}`;
+        return [
+          ["HSET", key, t.code, JSON.stringify(t)],
+          ["EXPIRE", key, ttl],
+        ];
+      }),
+    );
+  }
+  async trophies(login: string) {
+    const [values] = await this.run<string[]>([["HVALS", `sd:trophies:${login.toLowerCase()}`]]);
+    return (values ?? []).map((v) => JSON.parse(v) as Trophy);
+  }
+  async allCodes() {
+    const codes = new Set<string>();
+    let cursor = "0";
+    // Settings keys are sd:<6-character code>; every other key is longer.
+    do {
+      const [page] = await this.run<[string, string[]]>([["SCAN", cursor, "MATCH", "sd:??????", "COUNT", 1000]]);
+      cursor = String(page?.[0] ?? "0");
+      for (const key of page?.[1] ?? []) codes.add(key.slice(3));
+    } while (cursor !== "0");
+    return [...codes];
+  }
+  async setFlag(key: string) {
+    const [result] = await this.run<string | null>([["SET", key, "1", "NX"]]);
+    return result === "OK";
+  }
+  async isFlagged(key: string) {
+    const [result] = await this.run<number>([["EXISTS", key]]);
+    return result === 1;
+  }
 }
 
 /** For development: same behaviour, gone on restart. */
@@ -227,6 +273,28 @@ class MemoryStore implements ShowdownStore {
     const existing = this.values.get(key);
     this.values.set(key, { value: count, expires: existing && existing.expires > Date.now() ? existing.expires : Date.now() + ttl * 1000 });
     return count;
+  }
+  async saveTrophies(trophies: Trophy[], ttl: number) {
+    for (const t of trophies) {
+      const key = `sd:trophies:${t.login.toLowerCase()}`;
+      const kept = this.read<Map<string, Trophy>>(key) ?? new Map<string, Trophy>();
+      kept.set(t.code, t);
+      this.write(key, kept, ttl);
+    }
+  }
+  async trophies(login: string) {
+    return [...(this.read<Map<string, Trophy>>(`sd:trophies:${login.toLowerCase()}`)?.values() ?? [])];
+  }
+  async allCodes() {
+    return [...this.values.keys()].filter((k) => /^sd:[A-Z0-9]{6}$/.test(k) && this.read(k)).map((k) => k.slice(3));
+  }
+  async setFlag(key: string) {
+    if (this.read(key)) return false;
+    this.write(key, true, 10 * 365 * 24 * 3600);
+    return true;
+  }
+  async isFlagged(key: string) {
+    return Boolean(this.read(key));
   }
 }
 
