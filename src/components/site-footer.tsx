@@ -8,7 +8,7 @@ export function SiteFooter() {
           <a href={REPO_URL} className="hover:text-[var(--fg)]">
             Org Wrapped
           </a>{" "}
-          · open source, MIT · built by <b className="text-[var(--fg)]">{AUTHOR.handle}</b> ({AUTHOR.name})
+          · open source, MIT · <b className="text-[var(--fg)]">{AUTHOR.handle}</b>
         </span>
         <span>Self-hosted: your data stays between this deployment and GitHub.</span>
       </div>
