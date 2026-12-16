@@ -6,15 +6,6 @@ export const REPO_URL = process.env.NEXT_PUBLIC_REPO_URL || "https://github.com/
 
 /** Who made this. Forks keep the credit (MIT asks for that much). */
 export const AUTHOR = { name: "Farai Matsika", handle: "Fasoft" } as const;
-export const AUTHOR_LOGIN = "fasoft01";
-export const AUTHOR_URL = `https://github.com/${AUTHOR_LOGIN}`;
-
-/**
- * Where "Coffee & a review" goes: /coffee forwards to the maker's WhatsApp. The number is read from
- * AUTHOR_WHATSAPP on the server, so it is never in the repository or in a page's HTML.
- */
-export const COFFEE_URL = "/coffee";
-export const REVIEW_MESSAGE = "Hi Fasoft! I just checked out Org Wrapped 🎁 Here's what I think: ";
 
 export const DEPLOY_VERCEL_URL =
   `https://vercel.com/new/clone?repository-url=${encodeURIComponent(REPO_URL)}` +
