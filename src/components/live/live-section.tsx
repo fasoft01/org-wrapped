@@ -4,20 +4,21 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { Globe } from "./globe";
 import { TickerTape, toCountries, toPings, toPins } from "./live-board";
-import { useActivity } from "./use-activity";
+import { useActivity, useTotals } from "./use-activity";
 
-/** The landing page's window onto /live: today's globe, three numbers and the ticker tape. */
+/** The landing page's window onto /live: today's globe, the all-time numbers and the ticker tape. */
 export function LiveSection() {
   const { snapshot } = useActivity("day");
   const live = useActivity("live").snapshot;
+  const totals = useTotals();
   const pins = useMemo(() => toPins(snapshot), [snapshot]);
   const countries = useMemo(() => toCountries(snapshot), [snapshot]);
   const pings = useMemo(() => toPings(live), [live]);
 
   const cards: { label: string; value: number | undefined; tone: string; tilt: string }[] = [
-    { label: "people today", value: snapshot?.people, tone: "bg-vermilion text-white", tilt: "-3deg" },
-    { label: "wraps opened", value: snapshot?.wraps, tone: "bg-sun text-ink", tilt: "2deg" },
-    { label: "countries", value: snapshot?.countries.length, tone: "bg-cobalt text-white", tilt: "-1.5deg" },
+    { label: "people", value: totals?.people, tone: "bg-vermilion text-white", tilt: "-3deg" },
+    { label: "wraps opened", value: totals?.wraps, tone: "bg-sun text-ink", tilt: "2deg" },
+    { label: "countries", value: totals?.countries, tone: "bg-cobalt text-white", tilt: "-1.5deg" },
   ];
 
   return (
@@ -36,7 +37,8 @@ export function LiveSection() {
           <p className="mt-4 text-lg text-[var(--muted)]">
             Every sticker on the globe is a city where someone opened their year today. Spin it.
           </p>
-          <div className="mt-8 flex flex-wrap gap-4">
+          <p className="mt-8 font-mono text-xs tracking-[0.14em] text-[var(--muted)] uppercase">All time</p>
+          <div className="mt-3 flex flex-wrap gap-4">
             {cards.map((c) => (
               <div
                 key={c.label}

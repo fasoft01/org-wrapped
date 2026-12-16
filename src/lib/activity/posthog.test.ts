@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { capture, posthogConfig, queryEvents } = await import("./posthog");
+const { capture, posthogConfig, queryEvents, queryTotals } = await import("./posthog");
 
 const ENV = { POSTHOG_KEY: "phc_test", POSTHOG_API_KEY: "phx_test", POSTHOG_PROJECT_ID: "12345" };
 
@@ -131,5 +131,32 @@ describe("capture", () => {
       $process_person_profile: false,
       $lib: "org-wrapped-server",
     });
+  });
+});
+
+describe("queryTotals", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("counts every wrap ever, with no time window", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ results: [[1234, "567", 21]] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const totals = await queryTotals(posthogConfig(ENV)!);
+    expect(totals).toEqual({ wraps: 1234, people: 567, countries: 21 });
+    const sent = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as { query: { query: string } };
+    expect(sent.query.query).toContain("wrap_started");
+    expect(sent.query.query).not.toContain("toIntervalMinute");
+  });
+
+  it("reads an empty answer as zero, and a refusal as an error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ results: [] })),
+    );
+    expect(await queryTotals(posthogConfig(ENV)!)).toEqual({ wraps: 0, people: 0, countries: 0 });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ detail: "nope" }, { status: 403 })),
+    );
+    await expect(queryTotals(posthogConfig(ENV)!)).rejects.toThrow("403");
   });
 });
